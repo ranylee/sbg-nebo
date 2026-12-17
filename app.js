@@ -483,13 +483,15 @@
         body.appendChild(foot);
       } else if (V.owner) {
         var rest = V.steps.filter(function (x) { return x.state !== 'done'; });
-        setHead('Главная цель · ' + V.lit + ' из ' + stars(V.total), rest.length ? 'Нужно доделать' : 'Созвездие горит целиком', rest.length ? 'осталось ' + rest.length : 'готово', 'done', '#f5c451');
+        setHead('Главная цель · ' + V.lit + ' из ' + V.total, rest.length ? 'Нужно доделать' : 'Созвездие горит целиком', rest.length ? 'осталось ' + rest.length : 'готово', 'done', '#f5c451');
         var rows = el('div', 'rows');
         rest.forEach(function (x, j) { rows.appendChild(stepRow(x, j)); });
         body.appendChild(rows);
+        linkBox(body, V.goal.links);
       } else {
         setHead('Главная цель', c.name, V.lit + ' из ' + V.total, 'done', '#f5c451');
         body.appendChild(el('p', 'txtp', V.goal.text || ''));
+        linkBox(body, V.goal.links);
       }
     } else if (c.doneGoal) {
       var dg = c.doneGoal;
@@ -505,21 +507,23 @@
       var z = c.zone, on = z.state === 'on';
       setHead('Созвездие', z.name, on ? 'работает' : 'впереди', on ? 'on' : 'wait', '#7dd3c8');
       body.appendChild(el('p', 'txtp', z.text || ''));
-      if (z.links && z.links.length) {
-        var L = el('div', 'links');
-        z.links.forEach(function (k) {
-          if (!/^https:\/\//.test(k.u)) return;
-          var a = el('a', 'btn ghost small', k.t); a.href = k.u; a.target = '_blank'; a.rel = 'noopener noreferrer';
-          L.appendChild(a);
-        });
-        body.appendChild(L);
-      }
+      linkBox(body, z.links);
     }
     function setHead(kick, title, t, cls, kc) {
       var k = $('shKick'); k.textContent = nb(kick); k.style.color = kc;
       $('shTitle').textContent = nb(title);
       tag.textContent = t; tag.className = 'tag ' + cls;
     }
+  }
+  function linkBox(body, list) {
+    if (!list || !list.length) return;
+    var L = el('div', 'links');
+    list.forEach(function (k) {
+      if (!/^https:\/\//.test(k.u)) return;
+      var a = el('a', 'btn ghost small', k.t); a.href = k.u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      L.appendChild(a);
+    });
+    body.appendChild(L);
   }
   function stepRow(x, j, onClick) {
     var st = x.mine ? 'review' : x.state;
