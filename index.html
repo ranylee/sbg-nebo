@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#020309">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Небо SBG">
+<title>Небо проекта · Пульт SBG</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css?v=69cc3cc5b0">
+<script src="app.js?v=69cc3cc5b0" defer></script>
+</head>
+<body>
+<div id="app">
+  <div id="bg" aria-hidden="true">
+    <div class="neb" id="neb"></div>
+    <div class="dust far" id="dustFar"></div>
+    <div class="dust near" id="dustNear"></div>
+  </div>
+
+  <main id="sky" hidden aria-label="Небо проекта">
+    <div id="par">
+      <div id="fit"><div id="cam"><div id="cons"></div></div></div>
+    </div>
+  </main>
+
+  <div id="warp" aria-hidden="true"></div>
+
+  <div id="hud" hidden>
+    <div class="pill" id="lvl"><span class="lvlno" id="lvlNo">1</span><span id="lvlTxt"></span></div>
+    <div class="top-r">
+      <a class="btn ghost" id="dashBtn" href="#" target="_blank" rel="noopener noreferrer">Дашборд</a>
+      <button class="btn ghost small" id="outBtn" type="button" aria-label="Выйти и забыть ключ на этом устройстве">Выйти</button>
+    </div>
+    <div class="leon" id="leon"><span class="orb" aria-hidden="true"></span><span><b>Леон:</b> <span id="leonTxt"></span></span></div>
+    <button class="btn gold-ghost" id="hallBtn" type="button">Зал наград · <span id="hallN">0</span></button>
+  </div>
+
+  <section id="sheet" role="dialog" aria-labelledby="shTitle" hidden>
+    <div class="grip" id="grip" aria-hidden="true"><span></span></div>
+    <div class="sh-head" id="shHead">
+      <button class="ico" id="shBack" type="button" aria-label="Ко всем шагам" hidden>←</button>
+      <div class="sh-ttl"><span class="kick" id="shKick"></span><h2 id="shTitle"></h2></div>
+      <span class="tag" id="shTag"></span>
+      <button class="ico" id="shClose" type="button" aria-label="Закрыть и вернуться к небу">×</button>
+    </div>
+    <div class="sh-body" id="shBody"></div>
+  </section>
+
+  <section id="hall" aria-label="Зал наград" aria-hidden="true">
+    <div class="hall-head">
+      <div><span class="kick gold">Зал наград</span><p id="hallLine"></p></div>
+      <button class="ico" id="hallClose" type="button" aria-label="Свернуть зал наград">×</button>
+    </div>
+    <div class="medals" id="medals"></div>
+  </section>
+
+  <div id="gate">
+    <div class="lens" aria-hidden="true">
+      <div class="r1"></div><div class="r2"></div>
+      <div class="core"><b id="gNum">· · ·</b><span id="gSub">звёзды ждут</span></div>
+    </div>
+    <span class="kick">Пульт SBG</span>
+    <h1>Небо проекта</h1>
+    <p id="gLine">Введи ключ, чтобы влететь в небо.</p>
+    <form id="gForm" autocomplete="on">
+      <input class="vh" type="text" name="username" autocomplete="username" value="Небо проекта" tabindex="-1" aria-hidden="true" readonly>
+      <input id="pw" name="password" type="password" autocomplete="current-password" placeholder="Ключ" aria-label="Ключ" required>
+      <button class="btn gold" id="goBtn" type="submit">Войти в небо</button>
+    </form>
+    <p id="gErr" role="alert"></p>
+  </div>
+</div>
+</body>
+</html>
