@@ -16,8 +16,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=43d5e8e605">
-<script src="app.js?v=43d5e8e605" defer></script>
+<link rel="stylesheet" href="style.css?v=fa19c04447">
+<link rel="stylesheet" href="bots.css?v=fa19c04447">
+<script src="bots_art.js?v=fa19c04447" defer></script>
+<script src="app.js?v=fa19c04447" defer></script>
 </head>
 <body>
 <div id="app">
@@ -41,7 +43,8 @@
       <a class="btn ghost" id="dashBtn" href="#" target="_blank" rel="noopener noreferrer">Дашборд</a>
       <button class="btn ghost small" id="outBtn" type="button" aria-label="Выйти и забыть ключ на этом устройстве">Выйти</button>
     </div>
-    <div class="leon" id="leon"><span class="orb" aria-hidden="true"></span><span><b>Леон:</b> <span id="leonTxt"></span></span></div>
+    <span id="net" role="status" hidden></span>
+    <button class="leon" id="leon" type="button"><span class="orb" aria-hidden="true"></span><span><b>Леон:</b> <span id="leonTxt"></span></span></button>
     <nav class="dock" aria-label="Экраны">
       <button class="btn coral-ghost" id="qBtn" type="button" hidden>Квесты<span class="cnt" id="qN">0</span></button>
       <button class="btn teal-ghost" id="botBtn" type="button" hidden>Наши боты</button>
@@ -78,6 +81,17 @@
     </div>
     <div class="medals" id="medals"></div>
   </section>
+
+  <div id="ask" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askD" hidden>
+    <div class="ask-box">
+      <h2 id="askT">Выйти из неба?</h2>
+      <p id="askD">Ключ на этом устройстве сотрётся, в следующий раз введёшь его заново.</p>
+      <div class="ask-b">
+        <button class="btn ghost" id="askNo" type="button">Остаться</button>
+        <button class="btn coral" id="askYes" type="button">Выйти</button>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" role="status" aria-live="polite" hidden></div>
 

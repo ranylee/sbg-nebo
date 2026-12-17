@@ -1,0 +1,69 @@
+/* Персонажи ботов: размеры, состояния, движение. Рисунок — bots_art.js */
+.bart{display:block;width:132px;height:137px;overflow:visible}
+.botart .bart{width:280px;height:290px}
+.bart *{transform-box:fill-box}
+.bart .ba-fig{transform-origin:50% 100%}
+.bart .ba-sh,.bart .ba-aura{transform-origin:50% 50%}
+.bart .ba-eyes{transform-origin:50% 50%}
+.bart .ba-wave{transform-origin:20% 90%}
+.bart .ba-spin,.bart .ba-flip,.bart .ba-core,.bart .ba-mane,.bart .ba-sp,.bart .ba-puls{transform-origin:50% 50%}
+.bart .ba-wl{transform-origin:100% 40%}
+.bart .ba-wr{transform-origin:0 40%}
+.bart .ba-jet{transform-origin:50% 0}
+.bart .ba-clap{transform-origin:0 100%}
+.bart .ba-bars>*{transform-origin:50% 100%}
+
+.bart .ba-ghost{opacity:.3;filter:grayscale(.75) brightness(.75)}
+.bart.ba-off .ba-ghost{opacity:.45}
+.bart.ba-off .ba-aura{opacity:.35}
+.bart.ba-off .ba-sh{opacity:.15}
+.bart.ba-off .ba-bg{opacity:.3}
+.bart.ba-build .ba-scan{animation:ba-scan 2.2s ease-in-out infinite}
+
+.bart.ba-on .ba-fig{animation:ba-float 3.8s ease-in-out var(--dl,0s) infinite}
+.bart.ba-on .ba-sh{animation:ba-shadow 3.8s ease-in-out var(--dl,0s) infinite}
+.bart.ba-on .ba-eyes{animation:ba-blink 4.6s linear var(--dl,0s) infinite}
+.bart.ba-on .ba-core{animation:ba-core 2s ease-in-out infinite}
+.bart.ba-on .ba-jet{animation:ba-jet .32s ease-in-out infinite alternate}
+.bart .ba-bg .ba-sp{animation:ba-tw 3s ease-in-out var(--dl,0s) infinite}
+.bart .ba-bg .ba-sp:nth-child(2n){animation-duration:4.1s}
+
+/* жесты — только у открытого бота и под курсором, чтобы список не мельтешил */
+.bart.big.ba-on .ba-wave,.botc:hover .ba-on .ba-wave{animation:ba-wave 2.4s ease-in-out infinite}
+.bart.big.ba-on .ba-float,.botc:hover .ba-on .ba-float{animation:ba-bob 2s ease-in-out infinite}
+.bart.big.ba-on .ba-puls,.botc:hover .ba-on .ba-puls{animation:ba-puls 1.5s ease-out infinite}
+.bart.big.ba-on .ba-wl,.botc:hover .ba-on .ba-wl{animation:ba-wl 1.3s ease-in-out infinite}
+.bart.big.ba-on .ba-wr,.botc:hover .ba-on .ba-wr{animation:ba-wr 1.3s ease-in-out infinite}
+.bart.big.ba-on .ba-look,.botc:hover .ba-on .ba-look{animation:ba-look 3.4s ease-in-out infinite}
+.bart.big.ba-on .ba-spin,.botc:hover .ba-on .ba-spin{animation:ba-spin 2.4s linear infinite}
+.bart.big.ba-on .ba-flip,.botc:hover .ba-on .ba-flip{animation:ba-flip 1.6s ease-in-out infinite}
+.bart.big.ba-on .ba-mane,.botc:hover .ba-on .ba-mane{animation:ba-mane 3s ease-in-out infinite}
+.bart.big.ba-on .ba-clap,.botc:hover .ba-on .ba-clap{animation:ba-clap 1.8s ease-in infinite}
+.bart.big.ba-on .ba-bars>*,.botc:hover .ba-on .ba-bars>*{animation:ba-bar 1.8s ease-in-out infinite alternate}
+.bart .ba-bars>*:nth-child(2){animation-delay:-.6s!important}
+.bart .ba-bars>*:nth-child(3){animation-delay:-1.1s!important}
+
+@media (max-width:700px){
+  .bart{width:118px;height:122px}
+  .botart .bart{width:230px;height:239px}
+}
+
+@keyframes ba-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes ba-shadow{0%,100%{transform:scale(1)}50%{transform:scale(.86)}}
+@keyframes ba-blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+@keyframes ba-core{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes ba-jet{from{transform:scaleY(.8)}to{transform:scaleY(1.12)}}
+@keyframes ba-tw{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(.45);opacity:.35}}
+@keyframes ba-wave{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(5deg)}}
+@keyframes ba-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes ba-puls{0%{transform:scale(.85);opacity:0}35%{opacity:1}100%{transform:scale(1.12);opacity:0}}
+@keyframes ba-wl{0%,100%{transform:rotate(0)}50%{transform:rotate(14deg)}}
+@keyframes ba-wr{0%,100%{transform:rotate(0)}50%{transform:rotate(-14deg)}}
+@keyframes ba-look{0%,20%,100%{transform:translateX(0)}35%,50%{transform:translateX(-4px)}65%,85%{transform:translateX(4px)}}
+@keyframes ba-spin{to{transform:rotate(360deg)}}
+@keyframes ba-flip{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.1)}}
+@keyframes ba-mane{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg) scale(1.03)}}
+@keyframes ba-clap{0%,70%,100%{transform:rotate(0)}40%{transform:rotate(-22deg)}}
+@keyframes ba-bar{from{transform:scaleY(.6)}to{transform:scaleY(1)}}
+@keyframes ba-scan{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.bart,.bart *{animation:none!important}}

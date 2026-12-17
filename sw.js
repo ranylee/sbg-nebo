@@ -1,6 +1,6 @@
 /* Небо проекта: работа без сети. Сначала сеть, при обрыве — последняя сохранённая версия. */
-var CACHE = 'nebo-43d5e8e605';
-var SHELL = ['./', 'index.html', 'style.css?v=43d5e8e605', 'app.js?v=43d5e8e605', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+var CACHE = 'nebo-fa19c04447';
+var SHELL = ['./', 'index.html', 'style.css?v=fa19c04447', 'app.js?v=fa19c04447', 'bots.css?v=fa19c04447', 'bots_art.js?v=fa19c04447', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
 });
@@ -28,7 +28,12 @@ self.addEventListener('fetch', function (e) {
       if (res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(key, copy); }); }
       return res;
     }).catch(function () {
-      return caches.match(key, { ignoreSearch: req.mode === 'navigate' }).then(function (hit) { return hit || Response.error(); });
+      return caches.match(key, { ignoreSearch: req.mode === 'navigate' }).then(function (hit) {
+        if (!hit) return Response.error();
+        if (!/\.enc$/.test(url.pathname)) return hit;
+        // данные из памяти помечаем, чтобы страница показала «нет связи»
+        return hit.text().then(function (t) { return new Response(t, { headers: { 'x-nebo-cache': '1' } }); });
+      });
     })
   );
 });
