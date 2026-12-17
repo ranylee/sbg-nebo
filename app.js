@@ -69,7 +69,7 @@
   var V = {};            // производные
   var K = null;          // ключ сессии (для опроса)
   var lastText = null;   // последний зашифрованный файл
-  var S = { lvl: 0, dive: null, sel: null, hall: false, hot: null, pane: null, bot: null, soon: {} };
+  var S = { lvl: 0, dive: null, sel: null, hall: false, hot: null, pane: null, bot: null, soon: {}, formed: {} };
   var hallTimer = 0, navLock = 0, toastTimer = 0;
   var geo = { W: 1200, H: 700, port: false, s: 1 };
 
@@ -123,7 +123,8 @@
       done: goals.filter(function (x) { return x.status === 'done'; }),
       next: goals.filter(function (x) { return x.status === 'next'; }),
       my: owner ? steps.filter(function (p) { return p.who === ME && open(p) && !blocked(p); }) : [],
-      team: owner ? steps.filter(function (p) { return open(p) && !(p.who === ME && !blocked(p)); }) : [],
+      team: owner ? steps.filter(function (p) { return open(p) && p.who !== ME && !blocked(p); }) : [],
+      hold: owner ? steps.filter(function (p) { return open(p) && blocked(p); }) : [],
       rev: steps.filter(function (p) { return p.state === 'review' || p.mine; }),
       levels: (D.levels || []).slice().sort(function (a, b) { return a.at - b.at; }),
       comet: V.comet || {}
@@ -424,7 +425,7 @@
     if (lv === 0) {
       S.dive = null; S.sel = null;
       closeSheet(); applyCam();
-      if (was > 0) openHall(true);
+      checkMedals();
     } else {
       S.dive = st.dive; S.sel = lv === 2 ? st.sel : null;
       applyCam();
@@ -471,6 +472,7 @@
         $('shBack').hidden = false;
         var g = el('div', 'grid3');
         [['Что сделать', p.act, '#7dd3c8'], ['Что мешает', p.block, '#ff9b7e'], ['Готово, когда', p.done, '#f5c451']].forEach(function (r) {
+          if (r[0] === 'Что мешает' && !blocked(p)) return;
           var cell = el('div', 'cell');
           cell.appendChild(css(el('span', 'kick', r[0]), { color: r[2] }));
           cell.appendChild(el('span', 'txt', r[1] || '—'));
@@ -666,6 +668,18 @@
     h.classList.add('open'); h.setAttribute('aria-hidden', 'false'); S.hall = true;
     if (auto) hallTimer = setTimeout(closeHall, 6500);
   }
+  // зал выезжает сам, только когда открылась новая медаль; открыт экран или созвездие — ждём возвращения на небо
+  function checkMedals(name) {
+    if (!D || S.pane || S.dive || !$('cer').hidden) return;
+    var k = 'nebo.med.' + D.role, seen = load(k);
+    var got = (D.medals || []).filter(function (m) { return m.got; }).map(function (m) { return m.name; });
+    store(k, got);
+    var fresh = name || (seen && got.filter(function (n) { return seen.indexOf(n) < 0; })[0]);
+    if (!fresh) return;
+    renderHall(fresh); openHall(true);
+    var pm = document.querySelector('.medal.pulse');
+    if (pm) $('medals').scrollLeft = pm.offsetLeft - $('medals').clientWidth / 2 + 56;
+  }
   function closeHall() { clearTimeout(hallTimer); var h = $('hall'); h.classList.remove('open'); h.setAttribute('aria-hidden', 'true'); S.hall = false; }
   $('hall').addEventListener('pointerdown', function () { clearTimeout(hallTimer); });
   $('hall').addEventListener('wheel', function () { clearTimeout(hallTimer); }, { passive: true });
@@ -738,7 +752,9 @@
       if (sub) s.appendChild(el('p', 'mute', sub));
       list.forEach(function (x, j) {
         var row = el('div', 'qrow');
-        row.appendChild(stepRow(x, j, function () { goStep(x.id); }));
+        var sr = stepRow(x, j, function () { goStep(x.id); });
+        if (cls === 'hold') { sr.classList.add('why'); sr.appendChild(el('span', 'rs', x.block)); }
+        row.appendChild(sr);
         if (withBtn && canMark(x)) {
           var btn = el('button', 'btn coral small', 'Готово'); btn.type = 'button';
           btn.setAttribute('aria-label', 'Готово: ' + x.title);
@@ -752,6 +768,7 @@
     grp('Твой ход', 'me', V.my, 'Сделал — жми «Готово»: текст скопируется, отправь его Леону. Звезда загорится, когда он подтвердит.', true);
     grp('Ждёт подтверждения', 'rev', V.rev, 'Леон проверяет и зажигает звезду сам.');
     grp('Ход команды', 'team', V.team, null);
+    grp('Ждёт', 'hold', V.hold, null);
     if (V.next.length) {
       var s = el('section', 'qgrp soon');
       s.appendChild(el('h3', null, 'Скоро · ' + V.next.length));
@@ -764,7 +781,7 @@
       V.done.forEach(function (d) { s2.appendChild(el('div', 'soonc', '★ ' + d.name + (d.medal ? ' — «' + d.medal.name + '»' : ''))); });
       b.appendChild(s2);
     }
-    if (g && !V.my.length && !V.team.length && !V.rev.length) b.appendChild(el('p', 'txtp', 'Все шаги горят. Леон подтверждает награду.'));
+    if (g && !V.my.length && !V.team.length && !V.hold.length && !V.rev.length) b.appendChild(el('p', 'txtp', 'Все шаги горят. Леон подтверждает награду.'));
   }
 
   // цель из очереди: тап раскрывает шаги, отмечать их пока нельзя
@@ -834,7 +851,7 @@
       var t = el('div', 'lvt');
       var h = el('div', 'lvh');
       h.appendChild(el('b', null, l.name));
-      h.appendChild(el('span', 'tag ' + (st === 'lock' ? '' : 'done'), st === 'cur' ? 'ты здесь' : st === 'past' ? 'пройден' : l.at ? 'нужно ' + l.at + ' ' + plural(l.at, 'цель', 'цели', 'целей') : 'старт'));
+      h.appendChild(el('span', 'tag ' + (st === 'lock' ? '' : 'done'), st === 'cur' ? 'ты здесь' : st === 'past' ? 'пройден' : l.at ? plural(l.at, 'нужна ', 'нужно ', 'нужно ') + l.at + ' ' + plural(l.at, 'цель', 'цели', 'целей') : 'старт'));
       t.appendChild(h);
       if (l.opens) t.appendChild(kv2('Открывает', l.opens));
       if (l.gives) t.appendChild(kv2('Даёт проекту', l.gives));
@@ -872,7 +889,7 @@
   function botSvg(b, big) {
     var ready = botReady(b), pts = botPts(b.id), col = b.state === 'on' ? '#7dd3c8' : b.state === 'build' ? '#f5c451' : '#4a5190';
     var s = svg('svg', { viewBox: '0 0 100 104', class: 'bsvg' + (ready ? ' ready' : '') + ' ' + b.state, 'aria-hidden': 'true' });
-    css(s, { '--bc': col });
+    css(s, { '--bc': col }); s.dataset.bot = b.id;
     var lit = Math.round(FIG.length * (b.progress == null ? 0 : b.progress) / 100);
     var path = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('') + 'Z';
     s.appendChild(svg('path', { d: path, class: 'cl', fill: 'none' }));
@@ -897,14 +914,16 @@
     return s;
   }
   // запуск превращения: звёзды перелетают в точки фигуры
-  function morph(root, delay) {
-    var go = function () {
-      root.querySelectorAll('.bsvg.ready').forEach(function (s) {
-        s.querySelectorAll('.bs').forEach(function (g) { g.style.transform = 'translate(' + g.style.getPropertyValue('--fx') + ',' + g.style.getPropertyValue('--fy') + ')'; });
-        s.classList.add('formed');
-      });
+  function morph(root) {
+    var go = function (s) {
+      s.querySelectorAll('.bs').forEach(function (g) { g.style.transform = 'translate(' + g.style.getPropertyValue('--fx') + ',' + g.style.getPropertyValue('--fy') + ')'; });
+      s.classList.add('formed');
     };
-    if (reduced()) go(); else setTimeout(go, delay);
+    root.querySelectorAll('.bsvg.ready').forEach(function (s) {
+      var id = s.dataset.bot;
+      if (reduced() || S.formed[id]) { s.classList.add('inst'); go(s); }   // уже видели сборку — сразу фигура
+      else setTimeout(function () { if (s.isConnected) { go(s); S.formed[id] = 1; } }, 120);
+    });
   }
   function botTag(b) {
     if (b.state === 'on') return ['работает', 'on'];
@@ -930,7 +949,7 @@
       grid.appendChild(c);
     });
     b.appendChild(grid);
-    morph(grid, 500);
+    morph(grid);
   }
   function renderBot(b, id) {
     var x = (D.bots || []).filter(function (q) { return q.id === id; })[0];
@@ -962,7 +981,7 @@
     }
     wrap.appendChild(info);
     b.appendChild(wrap);
-    morph(art, 350);
+    morph(art);
   }
 
   // ---------- HUD ----------
@@ -998,14 +1017,14 @@
     var ak = 'nebo.ack.' + D.role, ack = load(ak), lk = 'nebo.lvl.' + D.role, lv = load(lk);
     var doneIds = V.done.map(function (g) { return g.id; });
     var cur = curLevel();
-    if (!ack) { store(ak, doneIds); store(lk, cur.n); return; }   // первый вход: без церемоний за прошлое
+    if (!ack) { store(ak, doneIds); store(lk, cur.n); checkMedals(); return; }   // первый вход: без церемоний за прошлое
     V.done.forEach(function (g) {
       if (ack.indexOf(g.id) < 0 && !cerQ.some(function (q) { return q.goal && q.goal.id === g.id; })) cerQ.push({ goal: g });
     });
     if (lv != null && cur.n > lv && !cerQ.some(function (q) { return q.lvl; })) {
       if (cerQ.length) cerQ[cerQ.length - 1].lvl = cur; else cerQ.push({ lvl: cur });
     }
-    if (cerQ.length && $('cer').hidden) showCer(cerQ[0]);
+    if (cerQ.length) { if ($('cer').hidden) showCer(cerQ[0]); } else checkMedals();
   }
   function showCer(q) {
     var c = $('cer');
@@ -1033,7 +1052,7 @@
     if (q.lvl) store('nebo.lvl.' + D.role, q.lvl.n);
     var c = $('cer'); c.classList.remove('play'); c.hidden = true;
     if (cerQ.length) { showCer(cerQ[0]); return; }
-    if (q.goal && q.goal.medal) { renderHall(q.goal.medal.name); openHall(true); var pm = document.querySelector('.medal.pulse'); if (pm) $('medals').scrollLeft = pm.offsetLeft - $('medals').clientWidth / 2 + 56; }
+    checkMedals(q.goal && q.goal.medal && q.goal.medal.name);
     if (V.goal && q.goal) { V.comet = {}; V.steps.forEach(function (p) { V.comet[p.id] = 1; }); build('live'); applyCam(); V.comet = {}; }
   }
   $('cerOk').addEventListener('click', cerOk);

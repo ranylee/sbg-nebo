@@ -244,6 +244,8 @@ p.mute{margin:0}
 .qgrp.rev h3,.donegrp h3{color:var(--gold)}
 .qrow{display:flex;align-items:center;gap:8px}
 .qrow .row{flex:1;background:#0d1130}
+.row.why{flex-wrap:wrap;row-gap:0;padding:8px 10px}
+.row .rs{flex:0 0 100%;padding-left:56px;font-size:12.5px;color:#ff9b7e;text-wrap:pretty}
 .qgrp.me .row{background:#1f1320}
 .qgrp.me .row .rt{color:#ffe1d6}
 .soonc{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:12px;border:1px dashed #262c5c;font-size:14px;color:var(--ink2)}
@@ -284,22 +286,23 @@ p.mute{margin:0}
 .botc small{font-size:12px;line-height:1.35;text-wrap:balance}
 .botc.off{opacity:.7}
 .bsvg{width:130px;height:136px;overflow:visible}
-.bsvg .cl{stroke:var(--bc);stroke-width:.5;stroke-dasharray:1.5 1.5;opacity:.5;transition:opacity .8s ease}
+.bsvg .cl{stroke:var(--bc);stroke-width:.5;stroke-dasharray:1.5 1.5;opacity:.5;transition:opacity .4s ease}
 .bsvg .on{fill:var(--bc);filter:drop-shadow(0 0 1.5px var(--bc))}
 .bsvg .off{fill:#3a4170}
-.bsvg .bs{transition:transform 1.5s cubic-bezier(.6,0,.2,1) calc(var(--i)*35ms)}
-.bsvg .fl{stroke:var(--bc);stroke-width:.9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.4s ease 1.6s}
+.bsvg .bs{transition:transform .5s cubic-bezier(.5,0,.2,1) calc(var(--i)*12ms)}
+.bsvg .fl{stroke:var(--bc);stroke-width:.9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .45s ease .4s}
 .bsvg .head{fill:none}
-.bsvg .sil{fill:var(--bc);opacity:0;transition:opacity 1s ease 2.1s}
+.bsvg .sil{fill:var(--bc);opacity:0;transition:opacity .35s ease .5s}
 .bsvg .sil.limb{fill:none;stroke:var(--bc);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
 .bsvg.formed .sil{opacity:.16}
-.bsvg .prop{stroke:var(--gold);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .7s ease 2.8s}
+.bsvg .prop{stroke:var(--gold);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .3s ease .6s}
+.bsvg.inst *{transition:none!important}
 .bsvg.formed .prop{opacity:1}
-.bsvg .core{fill:var(--gold);opacity:0;transition:opacity .6s ease 2.6s}
+.bsvg .core{fill:var(--gold);opacity:0;transition:opacity .3s ease .6s}
 .bsvg.formed .cl{opacity:0}
 .bsvg.formed .fl{stroke-dashoffset:0}
-.bsvg.formed .core{opacity:1;animation:core 2.2s ease-in-out 3.2s infinite}
-.bsvg.formed .body{transform-box:fill-box;transform-origin:50% 100%;animation:breathe 4.4s ease-in-out 3s infinite}
+.bsvg.formed .core{opacity:1;animation:core 2.2s ease-in-out 1s infinite}
+.bsvg.formed .body{transform-box:fill-box;transform-origin:50% 100%;animation:breathe 4.4s ease-in-out 1s infinite}
 .botin{display:flex;gap:24px;align-items:flex-start}
 .botart{flex:0 0 300px;display:flex;justify-content:center;border-radius:20px;background:radial-gradient(circle at 50% 45%,#141b4a55,transparent 70%)}
 .botart .bsvg{width:280px;height:292px}
