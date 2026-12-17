@@ -118,8 +118,9 @@
   }
   function dueEl(d, cls) { var x = due(d); return x && el('span', 'due' + (x.late ? ' late' : '') + (cls ? ' ' + cls : ''), x.text); }
   // имена людей и названия со строчной не пишем
-  var NAMES = /^(Алексе|Анвар|Андре|Фазлиддин|Руслан|Тамар|Леон|Алис|Битрикс|Телеграм|Инстаграм|Искр|Мертех|Логус|Узбекистан|Ташкент)/;
-  function lowFirst(t) { return /^[А-ЯЁ][а-яё\s]/.test(t) && !NAMES.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
+  // список имён приходит в зашифрованных данных: в открытом коде страницы их нет
+  function isName(t) { return (D && D.names || []).some(function (n) { return t.indexOf(n) === 0; }); }
+  function lowFirst(t) { return /^[А-ЯЁ][а-яё\s]/.test(t) && !isName(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
   function litOf(g) { return g.steps.filter(function (p) { return p.state === 'done'; }).length; }
   // «Ничего» в поле «что мешает» (в том числе с пояснением через запятую) — значит шаг свободен
   function blocked(p) { var t = (p.block || '').trim(); return !!t && !/^ничего\s*([.,!;—-].*)?$/i.test(t); }
@@ -168,8 +169,7 @@
     };
     V.closed = D.closed != null ? D.closed : V.done.length;
     var line;
-    if (D.role === 'anvar') line = 'Анвар, здесь видно, что уже работает и что запускаем.';
-    else if (D.role === 'alexey') line = 'Алексей, здесь боты и планы Mertech.';
+    if (D.role !== 'owner') line = D.hello || 'Здесь видно, что уже работает и что запускаем.';
     else {
       line = freshN ? 'С прошлого входа ' + plural(freshN, 'зажглась ', 'зажглись ', 'зажглись ') + stars(freshN) + '.' : 'С прошлого входа новых звёзд нет.';
       if (V.my.length) line += ' Твой ход: ' + V.my.length + '.';
