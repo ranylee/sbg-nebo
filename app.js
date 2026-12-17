@@ -546,7 +546,7 @@
         body.appendChild(foot);
       } else if (V.owner) {
         var rest = c.steps.filter(function (x) { return x.state !== 'done'; });
-        setHead((c.par ? G.name : 'Главная цель') + ' · ' + gl + ' из ' + c.steps.length, rest.length ? 'Нужно доделать' : 'Созвездие горит целиком', rest.length ? 'осталось ' + rest.length : 'готово', 'done', '#f5c451');
+        setHead(gl + ' из ' + c.steps.length + ' · ' + (c.par ? G.name : 'Главная цель'), rest.length ? 'Нужно доделать' : 'Созвездие горит целиком', rest.length ? 'осталось ' + rest.length : 'готово', 'done', '#f5c451');
         if (gd) body.appendChild(gd);
         var rows = el('div', 'rows');
         rest.forEach(function (x, j) { rows.appendChild(stepRow(x, j)); });
