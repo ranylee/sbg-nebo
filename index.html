@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
@@ -16,8 +16,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=69cc3cc5b0">
-<script src="app.js?v=69cc3cc5b0" defer></script>
+<link rel="stylesheet" href="style.css?v=df0f4d89bf">
+<script src="app.js?v=df0f4d89bf" defer></script>
 </head>
 <body>
 <div id="app">
@@ -36,14 +36,29 @@
   <div id="warp" aria-hidden="true"></div>
 
   <div id="hud" hidden>
-    <div class="pill" id="lvl"><span class="lvlno" id="lvlNo">1</span><span id="lvlTxt"></span></div>
+    <button class="pill" id="lvl" type="button" aria-label="Уровни проекта"><span class="lvlno" id="lvlNo">1</span><span id="lvlTxt"></span></button>
     <div class="top-r">
       <a class="btn ghost" id="dashBtn" href="#" target="_blank" rel="noopener noreferrer">Дашборд</a>
       <button class="btn ghost small" id="outBtn" type="button" aria-label="Выйти и забыть ключ на этом устройстве">Выйти</button>
     </div>
     <div class="leon" id="leon"><span class="orb" aria-hidden="true"></span><span><b>Леон:</b> <span id="leonTxt"></span></span></div>
-    <button class="btn gold-ghost" id="hallBtn" type="button">Зал наград · <span id="hallN">0</span></button>
+    <nav class="dock" aria-label="Экраны">
+      <button class="btn coral-ghost" id="qBtn" type="button" hidden>Квесты<span class="cnt" id="qN">0</span></button>
+      <button class="btn teal-ghost" id="botBtn" type="button" hidden>Наши боты</button>
+      <button class="btn gold-ghost" id="hallBtn" type="button">Награды<span class="cnt" id="hallN">0</span></button>
+    </nav>
   </div>
+
+  <section id="pane" role="dialog" aria-modal="true" aria-labelledby="pnTitle" hidden>
+    <div class="pn-card">
+      <div class="pn-head">
+        <button class="ico" id="pnBack" type="button" aria-label="Назад" hidden>←</button>
+        <div class="sh-ttl"><span class="kick" id="pnKick"></span><h2 id="pnTitle"></h2></div>
+        <button class="ico" id="pnClose" type="button" aria-label="Закрыть и вернуться к небу">×</button>
+      </div>
+      <div class="pn-body" id="pnBody"></div>
+    </div>
+  </section>
 
   <section id="sheet" role="dialog" aria-labelledby="shTitle" hidden>
     <div class="grip" id="grip" aria-hidden="true"><span></span></div>
@@ -63,6 +78,21 @@
     </div>
     <div class="medals" id="medals"></div>
   </section>
+
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <div id="cer" role="dialog" aria-modal="true" aria-labelledby="cerName" hidden>
+    <div class="cer-rays" aria-hidden="true"></div>
+    <div class="cer-box">
+      <span class="kick gold" id="cerKick"></span>
+      <div id="cerMedal" aria-hidden="true"></div>
+      <h2 id="cerName"></h2>
+      <p id="cerMedalName"></p>
+      <div id="cerLvl"></div>
+      <p id="cerNext"></p>
+      <button class="btn gold" id="cerOk" type="button">Положить в зал</button>
+    </div>
+  </div>
 
   <div id="gate">
     <div class="lens" aria-hidden="true">
