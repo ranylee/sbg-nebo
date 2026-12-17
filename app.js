@@ -4,7 +4,7 @@
   var APP_SALT = 'sbg-nebo/v1';
   var ITER = 310000;
   var KEEP_DAYS = 30;
-  var POLL_MS = 60000;
+  var POLL_MS = 30000;
   var ME = 'Руслан';
   var $ = function (id) { return document.getElementById(id); };
   var app = $('app');
@@ -1034,7 +1034,7 @@
   }
   $('cerOk').addEventListener('click', cerOk);
 
-  // ---------- живое обновление: раз в минуту и при возврате на вкладку ----------
+  // ---------- живое обновление: раз в 30 секунд и при возврате на вкладку ----------
   function poll() {
     if (!K || !D || document.hidden || poll.busy) return;
     poll.busy = 1;
