@@ -94,7 +94,8 @@
       .replace(/(^|[\s(«])([^\s]{1,2}) (?=\S)/g, '$1$2\u00a0')
       .replace(/(\d) (?=\S)/g, '$1\u00a0')
       .replace(/ ([—·])/g, '\u00a0$1')
-      .replace(/Set Retail/g, 'Set\u00a0Retail');
+      .replace(/Set Retail/g, 'Set\u00a0Retail')
+      .replace(/(^|[\s(«\u00a0])([A-Za-zА-Яа-яЁё]{1,3})-(?=[A-Za-zА-Яа-яЁё])/g, '$1$2\u2011');   // R-Keeper, UZ-формы: короткая часть не остаётся одна в конце строки
   }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = nb(txt); return e; }
   function css(e, o) { for (var k in o) e.style.setProperty(k, o[k]); return e; }
@@ -145,6 +146,17 @@
       else p.mine = 1;
     });
     store(pk, pend);
+    // локальные отметки подзадач: живут, пока Леон не поставил done в данных
+    var sk = 'nebo.subs.' + D.role, sm = load(sk) || {};
+    Object.keys(sm).forEach(function (id) {
+      var p = all[id], m = sm[id] || {};
+      Object.keys(m).forEach(function (q) {
+        var x = p && p.state !== 'done' && (p.subs || []).filter(function (y) { return y.id === q; })[0];
+        if (!x || x.done) delete m[q]; else x.mine = 1;
+      });
+      if (!Object.keys(m).length) delete sm[id];
+    });
+    store(sk, sm);
     var lit = steps.filter(function (p) { return p.state === 'done'; }).length;
     var now = steps.filter(function (p) { return p.state === 'now'; })[0] || null;
     var seenKey = 'nebo.seen.' + D.role;
@@ -539,6 +551,7 @@
           g.appendChild(cell);
         });
         body.appendChild(g);
+        var sbx = subsBox(p); if (sbx) body.appendChild(sbx);
         var foot = el('div', 'foot');
         foot.appendChild(el('span', 'who', 'Отвечает: ' + (p.who || '—') + (p.state === 'done' && p.doneAt ? ' · горит с ' + fmtDate(p.doneAt) : '')));
         var pd = p.state !== 'done' && dueEl(p.due); if (pd) foot.appendChild(pd);
@@ -612,6 +625,45 @@
     r.addEventListener('click', onClick || function () { selectStep(x.id); });
     return r;
   }
+  // ---------- подзадачи шага: чек-лист; на своих шагах Руслан отмечает касанием (только на устройстве) ----------
+  function canTick(p, x) { return V.owner && p.who === ME && p.state !== 'done' && !x.done; }
+  function subsBox(p) {
+    var L = p.subs || [];
+    if (!L.length) return null;
+    var n = L.filter(function (x) { return x.done; }).length, m = L.filter(function (x) { return !x.done && x.mine; }).length;
+    var box = el('div', 'subs'); box.setAttribute('data-step', p.id);
+    var h = el('div', 'subh');
+    h.appendChild(el('b', null, 'Подзадачи · ' + n + ' из ' + L.length));
+    if (n === L.length && p.state !== 'done') h.appendChild(el('span', 'subw', 'ждёт подтверждения'));
+    else if (m) h.appendChild(el('span', 'subw', 'отмечено: ' + m));
+    box.appendChild(h);
+    var ul = el('ul');
+    L.forEach(function (x) {
+      var li = el('li'), tick = canTick(p, x), r = el(tick ? 'button' : 'div', 'subr' + (x.done ? ' done' : x.mine ? ' mine' : ''));
+      if (tick) { r.type = 'button'; r.setAttribute('aria-pressed', x.mine ? 'true' : 'false'); }
+      r.appendChild(el('span', 'subc'));
+      var t = el('span', 'subt'); t.appendChild(el('span', null, x.t));
+      if (!x.done && x.mine) t.appendChild(el('span', 'subn', 'отмечено, не подтверждено'));
+      r.appendChild(t);
+      if (x.who) r.appendChild(el('span', 'rw', x.who));
+      if (tick) r.addEventListener('click', function (e) { e.stopPropagation(); tickSub(p, x); });
+      li.appendChild(r); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
+  function tickSub(p, x) {
+    var sk = 'nebo.subs.' + D.role, sm = load(sk) || {}, m = sm[p.id] || {};
+    if (x.mine) { delete x.mine; delete m[x.id]; } else { x.mine = 1; m[x.id] = Date.now(); }
+    if (Object.keys(m).length) sm[p.id] = m; else delete sm[p.id];
+    store(sk, sm);
+    // перерисовать этот чек-лист везде, где он сейчас на экране, без прыжка прокрутки
+    document.querySelectorAll('.subs[data-step="' + p.id + '"]').forEach(function (old) {
+      var keep = old.contains(document.activeElement) ? [].indexOf.call(old.querySelectorAll('.subr'), document.activeElement) : -1;
+      var nw = subsBox(p); old.parentNode.replaceChild(nw, old);
+      if (keep >= 0) nw.querySelectorAll('.subr')[keep].focus({ preventScroll: true });
+    });
+  }
   function colorOf(s) { return { done: '#f5c451', now: '#ff7a59', review: '#f5c451', wait: '#5b6399' }[s] || '#5b6399'; }
   $('shClose').addEventListener('click', exitDive);
   $('shBack').addEventListener('click', up);
@@ -646,6 +698,9 @@
     var pk = 'nebo.pend.' + D.role, pend = load(pk) || {};
     pend[p.id] = Date.now(); store(pk, pend);
     var txt = 'Шаг ' + V.gOf[p.id].id + '/' + p.id + ' — готово: «' + p.title + '»';
+    var sb = p.subs || [], tk = sb.filter(function (x) { return !x.done && x.mine; });
+    if (tk.length && !sb.some(function (x) { return !x.done && !x.mine; })) txt += '. Подзадачи: все ' + sb.length;
+    else if (tk.length) txt += '. Отметил подзадачи: ' + tk.map(function (x) { return (sb.indexOf(x) + 1) + ') ' + x.t; }).join('; ');
     var tg = inbox();
     if (tg) {   // открываем сразу, внутри нажатия, иначе браузер сочтёт окно всплывающим; копия — запасной путь
       copy(txt);
@@ -868,6 +923,7 @@
           btn.addEventListener('click', function () { mark(x); });
           row.appendChild(btn);
         }
+        var sbq = subsBox(x); if (sbq) row.appendChild(sbq);
         s.appendChild(row);
       });
       b.appendChild(s);
@@ -1199,6 +1255,7 @@
   function toast(t, dur) {
     var n = $('toast');
     n.textContent = nb(t); n.hidden = false;
+    n.classList.toggle('low', $('pane').classList.contains('open'));   // при открытом окне — внизу, чтобы не закрывать его заголовок
     n.classList.remove('show'); void n.offsetWidth; n.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { n.classList.remove('show'); setTimeout(function () { if (!n.classList.contains('show')) n.hidden = true; }, 400); }, dur || 4000);
