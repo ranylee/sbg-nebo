@@ -233,14 +233,15 @@
     var live = mode === 'live';
     var base = live ? -1400 : 500;
     V.goals.filter(function (g) { return g.status !== 'done' && g.steps.length; }).forEach(function (g, gi) { buildGoal(root, g, gi, base + Math.min(gi, 3) * 300, live); });
-    V.done.slice(-SLOTS.length).forEach(function (dg, di) { buildDone(root, dg, SLOTS[di], base + 1000 + di * 120); });
+    // закрытые цели и то, что уже работает, на небе не показываем: они на странице «Работает само»
     (D.zones || []).forEach(function (z, zi) {
+      if (z.state === 'on') return;
       if (cons.some(function (q) { return q.goal && q.name === z.name; })) return;
       var on = z.state === 'on';
       var c = { id: 'z:' + z.id, main: false, zone: z, name: z.name, pts: z.pts.map(P), lab: P(z.lab) };
-      c.el = el('div', 'con' + (on ? ' on' : ''));
+      c.el = el('div', 'con' + (on ? ' on' : '') + conCls(z));
       var pts = z.loop ? c.pts.concat([c.pts[0]]) : c.pts;
-      for (var i = 1; i < pts.length; i++) c.el.appendChild(line(pts[i - 1], pts[i], on ? '#7dd3c8' : '#2e3466', 1, false, base + 700 + zi * 120 + i * 60, !on));
+      for (var i = 1; i < pts.length; i++) c.el.appendChild(line(pts[i - 1], pts[i], on ? '#7dd3c8' : BR[brandKey(z)][1], 1, false, base + 700 + zi * 120 + i * 60, !on));
       c.pts.forEach(function (q, i) {
         var b = el('button', 'star ' + (on ? 'z-on' : 'z-off'));
         b.type = 'button';
@@ -277,12 +278,12 @@
     // каждое созвездие рисуется в полный кадр: на экране оно всегда одно, главный экран — плитки
     var pts = raw.map(P);
     var c = { id: g.id, main: main, par: !main, goal: g, steps: steps, name: g.name, pts: pts, lab: P(g.lab || [0, 0]) };
-    c.el = el('div', 'con ' + (main ? 'main' : 'main par'));
+    c.el = el('div', 'con ' + (main ? 'main' : 'main par') + conCls(g));
     var lastFresh = 0, nFresh = 0, nComet = 0;
     steps.forEach(function (p, i) {
       if (!i) return;
       var on = steps[i - 1].state === 'done' && p.state === 'done';
-      c.el.appendChild(line(pts[i - 1], pts[i], on ? '#f5c451' : '#3a4170', on ? (main ? 2 : 1.3) : (main ? 1.5 : 1), on, base + 300 + i * 70));
+      c.el.appendChild(line(pts[i - 1], pts[i], on ? '#f5c451' : BR[brandKey(g)][1], on ? (main ? 2 : 1.3) : (main ? 1.5 : 1), on, base + 300 + i * 70));
     });
     steps.forEach(function (p, i) {
       var st = p.mine ? 'review' : p.state;
@@ -344,21 +345,49 @@
       css(c.el.querySelector('.lab'), { left: c.lab[0] + 'px', top: c.lab[1] + 'px' });
     });
   }
+  // ---------- цвет = бренд, форма звезды = вид работы (правка Руслана 19.12) ----------
+  var BR = { mertech: ['#a6e36b', '#5f8244'], sbg: ['#6fb0ff', '#40659c'], all: ['#b9a2ff', '#63549c'] };
+  var KINDS = [['reklama', 'реклама'], ['kontent', 'контент'], ['kreativy', 'креативы'], ['bot', 'боты'], ['analitika', 'аналитика и знания'], ['infra', 'инфраструктура']];
+  function brandKey(o) { return BR[o && o.brand] ? o.brand : 'all'; }
+  function kindOf(o) {
+    if (o && o.kind && KINDS.some(function (k) { return k[0] === o.kind; })) return o.kind;
+    var t = ((o && o.id) + ' ' + (o && o.name)).toLowerCase();
+    if (/kreativ|креатив|ролик/.test(t)) return 'kreativy';
+    if (/content|контент/.test(t)) return 'kontent';
+    if (/\bads|реклам|set.retail/.test(t)) return 'reklama';
+    if (/bot|бот|заявки в битрикс/.test(t)) return 'bot';
+    if (/table|dash|znan|аналит|знани|rivals|конкурент|дашборд/.test(t)) return 'analitika';
+    return 'infra';
+  }
+  function conCls(o) { return ' b-' + brandKey(o) + ' k-' + kindOf(o); }
+  // значок вида работы для плитки и легенды
+  function shape(kind, x, y, r, fill) {
+    var P = function (a) { return svg('polygon', { points: a.map(function (q) { return (x + q[0] * r).toFixed(1) + ',' + (y + q[1] * r).toFixed(1); }).join(' '), fill: fill }); };
+    if (kind === 'reklama') return P([[0, -1.5], [.36, -.36], [1.5, 0], [.36, .36], [0, 1.5], [-.36, .36], [-1.5, 0], [-.36, -.36]]);
+    if (kind === 'kreativy') return P([[0, -1.3], [1.3, 0], [0, 1.3], [-1.3, 0]]);
+    if (kind === 'bot') return P([[-.62, -1.08], [.62, -1.08], [1.25, 0], [.62, 1.08], [-.62, 1.08], [-1.25, 0]]);
+    if (kind === 'analitika') return P([[0, -1.3], [1.3, 1], [-1.3, 1]]);
+    if (kind === 'infra') return svg('rect', { x: (x - r).toFixed(1), y: (y - r).toFixed(1), width: (2 * r).toFixed(1), height: (2 * r).toFixed(1), rx: '0.8', fill: fill });
+    var g = svg('g', {});
+    g.appendChild(svg('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: (r * .62).toFixed(1), fill: fill }));
+    g.appendChild(svg('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: (r * 1.3).toFixed(1), fill: 'none', stroke: fill, 'stroke-width': '0.9' }));
+    return g;
+  }
   // ---------- главный экран: секции по брендам, созвездия плитками ----------
-  function miniSvg(pts, dots, segs, loop) {
+  function miniSvg(pts, dots, segs, loop, kind) {
     var W = 150, H = 60, pad = 7, xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
     var x0 = Math.min.apply(0, xs), x1 = Math.max.apply(0, xs), y0 = Math.min.apply(0, ys), y1 = Math.max.apply(0, ys);
     var q = pts.map(function (p) { return [pad + (p[0] - x0) / Math.max(1, x1 - x0) * (W - 2 * pad), pad + (p[1] - y0) / Math.max(1, y1 - y0) * (H - 2 * pad)]; });
     var s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, 'class': 'mini', 'aria-hidden': 'true' });
     var L = loop ? q.concat([q[0]]) : q;
     for (var i = 1; i < L.length; i++) s.appendChild(svg('line', { x1: L[i - 1][0].toFixed(1), y1: L[i - 1][1].toFixed(1), x2: L[i][0].toFixed(1), y2: L[i][1].toFixed(1), stroke: segs(i), 'stroke-width': '1.3', 'stroke-linecap': 'round' }));
-    q.forEach(function (p, j) { s.appendChild(svg('circle', { cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: '2.8', fill: dots(j) })); });
+    q.forEach(function (p, j) { s.appendChild(shape(kind, p[0], p[1], 2.9, dots(j))); });
     return s;
   }
   function tile(c) {
-    var G = c.goal, z = c.zone, live = G && V.live.indexOf(G) >= 0, on = z && z.state === 'on';
+    var G = c.goal, z = c.zone, O = G || c.doneGoal || z, bk = BR[brandKey(O)], kd = kindOf(O), live = G && V.live.indexOf(G) >= 0, on = z && z.state === 'on';
     var myN = G ? V.my.filter(function (p) { return V.gOf[p.id] === G; }).length : 0;
-    var b = el('button', 'tile' + (c.main ? ' main' : '') + (on ? ' on' : '') + (c.doneGoal ? ' gold' : '') + (myN ? ' my' : '') + (G && !live ? ' soon' : ''));
+    var b = el('button', 'tile' + (c.main ? ' main' : '') + (on ? ' on' : '') + (c.doneGoal ? ' gold' : '') + (myN ? ' my' : '') + (G && !live ? ' soon' : '') + ' k-' + kd);
     b.type = 'button';
     b.appendChild(el('b', 'tn', c.name));
     var sub, hold = null;
@@ -375,8 +404,8 @@
     var st = G ? G.steps : c.doneGoal ? c.doneGoal.steps : null;
     if (st) b.appendChild(miniSvg(st.map(function (p) { return p.pos; }),
       function (j) { var t = c.doneGoal ? 'done' : st[j].mine ? 'review' : st[j].state; return t === 'done' || t === 'review' ? '#f5c451' : t === 'now' ? '#ff7a59' : st[j].who === ME && V.owner && live && !blocked(st[j]) ? '#ff7a59' : '#4a5296'; },
-      function (i) { return c.doneGoal || (st[i - 1].state === 'done' && st[i].state === 'done') ? '#f5c451' : '#343b72'; }, false));
-    else b.appendChild(miniSvg(z.pts, function () { return on ? '#7dd3c8' : '#4a5296'; }, function () { return on ? '#3f8f88' : '#343b72'; }, !!z.loop));
+      function (i) { return c.doneGoal || (st[i - 1].state === 'done' && st[i].state === 'done') ? '#f5c451' : bk[1]; }, false, kd));
+    else b.appendChild(miniSvg(z.pts, function () { return on ? '#7dd3c8' : '#4a5296'; }, function () { return on ? '#3f8f88' : bk[1]; }, !!z.loop, kd));
     b.setAttribute('aria-label', c.name + ', ' + sub + (myN ? ', твой ход' : ''));
     b.addEventListener('click', function () { if (!S.dive && !S.pane) diveTo(c.id, null); });
     return b;
@@ -390,7 +419,7 @@
     [['mertech', 'Mertech'], ['sbg', 'SBG'], ['all', 'Общее']].forEach(function (s) {
       var L = by[s[0]].sort(function (a, b) { return rank(a) - rank(b) || a.ord - b.ord; });
       if (!L.length) return;
-      var sec = el('section', 'hsec'), hd = el('h2', 'hhead');
+      var sec = el('section', 'hsec b-' + s[0]), hd = el('h2', 'hhead');
       hd.appendChild(el('span', null, s[1]));
       var my = V.my.filter(function (p) { return L.some(function (c) { return c.goal === V.gOf[p.id]; }); }).length;
       if (my) hd.appendChild(el('span', 'hmy', 'твой ход: ' + my));
@@ -400,6 +429,13 @@
       sec.appendChild(g);
       h.appendChild(sec);
     });
+    var lg = el('div', 'hleg');
+    lg.appendChild(el('span', 'hlt', 'Цвет — бренд, значок — вид работы:'));
+    KINDS.forEach(function (k) {
+      var i = el('span', 'hli'), v = svg('svg', { viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': 'true' });
+      v.appendChild(shape(k[0], 7, 7, 3.6, '#c3c9ef')); i.appendChild(v); i.appendChild(document.createTextNode(k[1])); lg.appendChild(i);
+    });
+    h.appendChild(lg);
     h.scrollTop = keep;
   }
   // закрытая цель — маленькое золотое созвездие в углу
@@ -411,7 +447,7 @@
     var k = 64 / Math.max(x1 - x0, y1 - y0, 1);
     var pts = src.map(function (p) { return P([slot[0] + (p[0] - (x0 + x1) / 2) * k, slot[1] + (p[1] - (y0 + y1) / 2) * k]); });
     var c = { id: 'd:' + dg.id, main: false, doneGoal: dg, name: dg.name, pts: pts, lab: [0, 0] };
-    c.el = el('div', 'con donec');
+    c.el = el('div', 'con donec' + conCls(dg));
     for (var i = 1; i < pts.length; i++) c.el.appendChild(line(pts[i - 1], pts[i], '#f5c451', 1, true, Math.max(0, d + i * 30)));
     pts.forEach(function (q, i) {
       var b = el('button', 'star d-star');
@@ -1284,57 +1320,91 @@
     try { if (window.BotArt && window.BotArt.svg) { var a = window.BotArt.svg(b, { big: !!big }); if (a) return a; } } catch (e) {}
     return botSvg(b, big);
   }
+  function botOn(b) { return b.state === 'on' || (b.state === 'build' && b.progress >= 100); }
+  // когда отработал: облачным время не выдумываем; частым — только день
+  function botRan(b) {
+    if (b.group === 'team' || !botOn(b)) return '';
+    if (b.cloud) return 'в облаке, по расписанию';
+    var t = Date.parse(b.checked || ''); if (isNaN(t)) return '';
+    if (!b.often) return 'отработал ' + fmtTime(b.checked, true);
+    var x = new Date(t);
+    return 'работал ' + (x.toDateString() === new Date().toDateString() ? 'сегодня' : two(x.getDate()) + '.' + two(x.getMonth() + 1));
+  }
+  // плашка «модель и лимит»: [короткий текст, класс, пояснение]
+  function botModel(b) {
+    if (b.group === 'team' || typeof b.limit !== 'boolean') return null;
+    if (b.limit) return [b.model + ' — тратит лимит', 'lim', b.modelWhen ? 'Модель включается ' + b.modelWhen + '.' : ''];
+    if (b.paid) return [b.model + ' — платный ключ API, лимит подписки не тратит', 'paid', b.modelWhen || ''];
+    return [(b.model || 'без модели') + ' — лимит не тратит', 'free', b.modelWhen || ''];
+  }
   function botTag(b) {
-    if (b.state === 'on') return [b.group === 'team' ? 'в команде' : 'работает', 'on'];
+    if (b.group !== 'team' && botOn(b) && b.fail) return ['ошибка: ' + b.fail, 'now'];
+    if (botOn(b)) return [b.group === 'team' ? 'в деле' : 'работает', 'on'];
     if (b.state === 'build') return ['собирается · ' + (b.progress || 0) + '%', 'done'];
     return ['впереди', ''];
   }
   function renderBots(b) {
     var B = (D.bots || []).filter(function (x) { return x.group !== 'team'; }), T = (D.bots || []).filter(function (x) { return x.group === 'team'; });
-    var on = B.filter(function (x) { return x.state === 'on'; }).length;
-    pnHead('Наши боты', 'Работает ' + on + ' из ' + B.length, '#7dd3c8');
-    b.appendChild(el('p', 'mute lead', 'Нажми на любого — увидишь, что делает и где живёт.'));
+    var on = B.filter(botOn), bad = on.filter(function (x) { return x.fail; }).length;
+    var BN = { mertech: 'Mertech', sbg: 'SBG', all: 'Общее' };
+    pnHead('Работает само', 'Работает ' + on.length + ' из ' + B.length + (bad ? ' · с ошибкой ' + bad : ''), bad ? '#ff7a59' : '#7dd3c8');
+    b.appendChild(el('p', 'mute lead', 'Боты и автоматизации, которые работают без тебя. На каждой карточке видно, тратит ли она лимит. Нажми — увидишь, что делает и где живёт.'));
     var i = 0, grid = function (title, list) {
       if (!list.length) return;
       var s = el('section', 'qgrp'), box = el('div', 'bots');
-      if (T.length) s.appendChild(el('h3', null, title));
+      s.appendChild(el('h3', null, title + ' · ' + list.length));
       list.forEach(function (x) {
-        var c = el('button', 'botc ' + x.state);
+        var c = el('button', 'botc ' + x.state + (x.fail && botOn(x) && x.group !== 'team' ? ' bad' : '') + ' b-' + brandKey(x));
         c.type = 'button';
         css(c, { '--d': ms(i++ * 60) });
         c.appendChild(artOf(x));
         c.appendChild(el('b', null, x.name));
-        var t = botTag(x), ch = x.state === 'on' && fmtTime(x.checked);
+        var t = botTag(x), ch = botRan(x), md = botModel(x);
+        if (x.group !== 'team') c.appendChild(el('span', 'bbr', BN[brandKey(x)]));
         c.appendChild(el('span', 'tag ' + t[1], t[0]));
-        if (ch) c.appendChild(el('small', 'chk', 'проверено ' + ch));
-        c.appendChild(el('small', 'mute', x.when || ''));
+        if (md) c.appendChild(el('span', 'mdl ' + md[1], md[0]));
+        if (md && md[1] === 'lim' && x.modelWhen) c.appendChild(el('small', 'mdw', x.modelWhen));
+        if (ch) c.appendChild(el('small', 'chk', ch));
+        if (!x.cloud) c.appendChild(el('small', 'mute', x.when || ''));
         c.addEventListener('click', function () { openBot(x.id); });
         box.appendChild(c);
       });
       s.appendChild(box); b.appendChild(s);
     };
-    grid('Боты', B); grid('Команда', T);
+    grid('Боты и автоматизации', B.filter(botOn));
+    grid('Собирается и впереди', B.filter(function (x) { return !botOn(x); }));
+    if (V.done.length) {
+      var s2 = el('section', 'qgrp donegrp');
+      s2.appendChild(el('h3', null, 'Доведено до конца · ' + V.done.length));
+      V.done.forEach(function (d) { s2.appendChild(el('div', 'soonc', '★ ' + d.name + (d.medal ? ' — «' + d.medal.name + '»' : ''))); });
+      b.appendChild(s2);
+    }
+    grid('Отделы', T);
     morph(b);
   }
   function renderBot(b, id) {
     var x = (D.bots || []).filter(function (q) { return q.id === id; })[0];
     if (!x) { renderBots(b); return; }
     var t = botTag(x);
-    pnHead(x.group === 'team' ? 'Команда' : 'Внутри бота', x.name, '#7dd3c8');
+    pnHead(x.group === 'team' ? 'Отдел' : 'Работает само', x.name, '#7dd3c8');
     var wrap = el('div', 'botin');
     var art = el('div', 'botart'); art.appendChild(artOf(x, true));
     wrap.appendChild(art);
     var info = el('div', 'botinfo');
-    var ch = x.state === 'on' && fmtTime(x.checked), bg = x.goal && V.goals.filter(function (g) { return g.id === x.goal; })[0];
-    info.appendChild(el('span', 'tag ' + t[1], t[0] + (ch ? ' · проверено ' + ch : '')));
+    var ch = botRan(x), md = botModel(x), bg = x.goal && V.goals.filter(function (g) { return g.id === x.goal; })[0];
+    info.appendChild(el('span', 'tag ' + t[1], t[0] + (ch ? ' · ' + ch : '')));
+    if (md) {
+      var mb = el('div', 'mdbox ' + md[1]); mb.appendChild(el('b', null, md[0])); if (md[2]) mb.appendChild(el('span', null, md[2]));
+      info.appendChild(mb);
+    }
     if (x.does) info.appendChild(el('p', 'txtp', x.does));
     var dl = el('div', 'kvs');
-    [['Где живёт', x.where], ['Когда работает', x.group === 'team' && /^по задачам/i.test(x.when || '') ? '' : x.when], ['Последнее', x.last]].forEach(function (r) {
+    [['Бренд', x.group === 'team' ? '' : ({ mertech: 'Mertech', sbg: 'SBG', all: 'Общее: SBG и Mertech' })[brandKey(x)]], ['Где живёт', x.where], ['Когда работает', x.group === 'team' && /^по задачам/i.test(x.when || '') ? '' : x.when], ['Последнее', x.last]].forEach(function (r) {
       if (!r[1]) return;
       var p = el('p', 'kv'); p.appendChild(el('span', 'k', r[0])); p.appendChild(el('span', null, r[1])); dl.appendChild(p);
     });
     info.appendChild(dl);
-    if (x.state !== 'on') {
+    if (!botOn(x)) {
       var bar = el('div', 'bar' + (x.state === 'build' ? ' gold' : '')); css(bar, { '--p': (x.progress || 0) + '%' }); bar.appendChild(el('i'));
       info.appendChild(bar);
       info.appendChild(el('span', 'mute', x.state === 'build' ? 'Собран на ' + (x.progress || 0) + '%. Когда заработает в бою — загорится целиком.' : 'Ещё не начат.'));

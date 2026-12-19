@@ -39,9 +39,10 @@ a{color:var(--teal)}
 #fit{position:absolute;left:0;top:0;transform-origin:0 0}
 #cam{position:absolute;inset:0;transform-origin:0 0;transition:transform 1.05s var(--ease-cam);will-change:transform}
 #cons{position:absolute;inset:0}
-.con{position:absolute;inset:0;pointer-events:none;transition:opacity .8s ease,filter .8s ease}
+.con{position:absolute;inset:0;pointer-events:none;transition:opacity .35s ease}
 .con>*{pointer-events:auto}
-.con.dim{opacity:.07;filter:blur(3px)}
+/* без размытия: 15 полноэкранных слоёв с blur роняли кадры при подлёте (замер 19.12) */
+.con.dim{opacity:0;visibility:hidden;transition:opacity .35s ease,visibility 0s .35s}
 .con.dim>*{pointer-events:none}
 .con.in .lab,.con.in .ring{visibility:hidden}
 .con.in .star{transition:transform 1.05s var(--ease-cam)}
@@ -458,8 +459,8 @@ button.subr:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 
 /* главный экран: секции по брендам, созвездия плитками (19.12) */
 #cons{transition:opacity .4s ease}
-#app.athome #cons{opacity:0;pointer-events:none}
-.con.dim{opacity:0}
+/* на карте небо скрыто целиком: его мерцания не крутятся впустую */
+#app.athome #cons{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .4s ease,visibility 0s .4s}
 #home{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-content:start;padding:calc(78px + var(--sat)) max(calc(16px + var(--sar)),calc(50% - 600px)) calc(96px + var(--sab)) max(calc(16px + var(--sal)),calc(50% - 600px));transition:opacity .35s ease;-webkit-mask-image:linear-gradient(#0000 calc(40px + var(--sat)),#000 calc(76px + var(--sat)),#000 calc(100% - 96px - var(--sab)),#0000 calc(100% - 60px - var(--sab)));mask-image:linear-gradient(#0000 calc(40px + var(--sat)),#000 calc(76px + var(--sat)),#000 calc(100% - 96px - var(--sab)),#0000 calc(100% - 60px - var(--sab)))}
 #app:not(.athome) #home,#app.paned #home{opacity:0;pointer-events:none}
 .hsec{min-width:0}
@@ -514,3 +515,45 @@ button.subr:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 .waitfree[hidden],.waitlist[hidden],.waitfree .row[hidden]{display:none}
 .wmore{align-self:flex-start;padding:8px 14px;border-radius:999px;border:1px solid #3d4a8a;background:#0d1130;color:#c9d0ff;font:inherit;font-size:13px;cursor:pointer}
 .wmore:focus-visible{outline:2px solid #7dd3c8;outline-offset:2px}
+
+/* цвет = бренд, форма звезды = вид работы (19.12). Состояния (золото, коралл, серый) не трогаем */
+.b-mertech{--bc:#a6e36b;--bcd:#5f8244;--bcb:#a6e36b14}
+.b-sbg{--bc:#6fb0ff;--bcd:#40659c;--bcb:#6fb0ff14}
+.b-all{--bc:#b9a2ff;--bcd:#63549c;--bcb:#b9a2ff14}
+.hsec .hhead{border-bottom:1px solid var(--bcd);padding-bottom:7px}
+.hsec .hhead>span:first-child{color:var(--bc);display:flex;align-items:center;gap:8px}
+.hsec .hhead>span:first-child::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--bc);box-shadow:0 0 8px var(--bc)}
+.hsec .tile{border-color:var(--bcd);background:linear-gradient(160deg,var(--bcb),#070918a6 55%)}
+.hsec .tile:hover,.hsec .tile:focus-visible{border-color:var(--bc)}
+.hsec .tile.main{border-color:var(--bc);box-shadow:inset 0 0 0 1px var(--bcd)}
+.con[class*="b-"] .lab{border-color:var(--bcd)}
+.hleg{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:11.5px;line-height:1.3;color:var(--mute)}
+.hleg .hlt{color:var(--dim)}
+.hleg .hli{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.k-reklama .dot,.k-kreativy .dot,.k-bot .dot,.k-analitika .dot{border-radius:0;box-shadow:none;width:calc(var(--sz,9px)*1.35);height:calc(var(--sz,9px)*1.35)}
+.k-reklama .dot{clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);width:calc(var(--sz,9px)*1.7);height:calc(var(--sz,9px)*1.7)}
+.k-kreativy .dot{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.k-bot .dot{clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0 50%)}
+.k-analitika .dot{clip-path:polygon(50% 4%,100% 92%,0 92%)}
+.k-infra .dot{border-radius:2px}
+.k-kontent .dot{width:calc(var(--sz,9px)*.72);height:calc(var(--sz,9px)*.72);outline:1.5px solid var(--sc,#5b6399);outline-offset:2px}
+.k-reklama .star,.k-kreativy .star,.k-bot .star,.k-analitika .star{filter:drop-shadow(0 0 calc(var(--gl,0px)*.55) var(--sc,transparent))}
+.k-reklama .st-review .dot,.k-kreativy .st-review .dot,.k-bot .st-review .dot,.k-analitika .st-review .dot{border:0;background:repeating-linear-gradient(45deg,var(--gold) 0 2px,transparent 2px 5px)}
+.k-kontent .st-review .dot{outline-color:var(--gold)}
+.k-reklama .star.sel,.k-kreativy .star.sel,.k-bot .star.sel,.k-analitika .star.sel{background:#ffffff2e}
+
+/* --- страница «Работает само»: бренд, плашка «модель и лимит», ошибка --- */
+.botc .bbr{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--bc,#9aa3d6)}
+.botc[class*="b-"]{border-color:var(--bcb,var(--edge))}
+.botc.bad{border-color:#ff7a59;box-shadow:0 0 0 1px #ff7a5955 inset}
+.botc .tag.now{white-space:normal;text-wrap:balance}
+.mdl{font-size:12px;line-height:1.3;padding:4px 10px;border-radius:10px;text-wrap:balance;font-weight:600}
+.mdl.free{background:#0f2a2a;color:var(--teal)}
+.mdl.lim{background:#3a2a0c;color:#ffc861;border:1px solid #8a6420}
+.mdl.paid{background:#1c2340;color:#a9b8ff;border:1px solid #4a5aa8}
+.botc .mdw{color:#d9b46a}
+.mdbox{display:flex;flex-direction:column;gap:4px;margin:10px 0 2px;padding:10px 12px;border-radius:12px;text-wrap:pretty}
+.mdbox.free{background:#0f2a2a;color:var(--teal)}
+.mdbox.lim{background:#3a2a0c;color:#ffc861;border:1px solid #8a6420}
+.mdbox.paid{background:#1c2340;color:#a9b8ff;border:1px solid #4a5aa8}
+.mdbox span{font-size:13px;line-height:1.4;color:#cfd5f5}
