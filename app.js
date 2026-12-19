@@ -124,7 +124,11 @@
   function lowFirst(t) { return /^[А-ЯЁ][а-яё\s]/.test(t) && !isName(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
   function litOf(g) { return g.steps.filter(function (p) { return p.state === 'done'; }).length; }
   // «Ничего» в поле «что мешает» (в том числе с пояснением через запятую) — значит шаг свободен
-  function blocked(p) { var t = (p.block || '').trim(); return !!t && !/^ничего\s*([.,!;—-].*)?$/i.test(t); }
+  function hardBlock(p) { var t = (p.block || '').trim(); return !!t && !/^ничего\s*([.,!;—-].*)?$/i.test(t); }
+  // шаг ждёт: либо что-то мешает (block), либо коротко указано, чего ждём (hold)
+  function blocked(p) { return !!p.hold || hardBlock(p); }
+  function holdText(p) { var a = (p.hold || '').trim(), b = hardBlock(p) ? p.block.trim() : ''; return a && b ? a.replace(/[.\s]+$/, '') + '. ' + b : a || b; }
+  function isLive(p) { return V.live.indexOf(V.gOf[p.id]) >= 0; }
   function stars(n) { return n + ' ' + plural(n, 'звезда', 'звезды', 'звёзд'); }
 
   // ---------- данные → вид ----------
@@ -192,7 +196,7 @@
   }
 
   function leonLine() {
-    if (S.dive) return 'Нажми на пустое небо — вернёмся назад.';
+    if (S.dive) return 'Нажми на пустое небо — вернёмся к карте.';
     if (!V.goal) return V.done.length ? 'Все цели закрыты. Леон готовит следующую.' : 'Целей пока нет.';
     if (!V.owner) return D.role === 'anvar' ? 'Нажми на созвездие, чтобы посмотреть, что это. Цифры — в дашборде.' : 'Нажми на созвездие, чтобы посмотреть, что это.';
     if (V.my.length) {
@@ -228,9 +232,10 @@
     cons = [];
     var live = mode === 'live';
     var base = live ? -1400 : 500;
-    V.live.forEach(function (g, gi) { buildGoal(root, g, gi, base + gi * 500, live); });
+    V.goals.filter(function (g) { return g.status !== 'done' && g.steps.length; }).forEach(function (g, gi) { buildGoal(root, g, gi, base + Math.min(gi, 3) * 300, live); });
     V.done.slice(-SLOTS.length).forEach(function (dg, di) { buildDone(root, dg, SLOTS[di], base + 1000 + di * 120); });
     (D.zones || []).forEach(function (z, zi) {
+      if (cons.some(function (q) { return q.goal && q.name === z.name; })) return;
       var on = z.state === 'on';
       var c = { id: 'z:' + z.id, main: false, zone: z, name: z.name, pts: z.pts.map(P), lab: P(z.lab) };
       c.el = el('div', 'con' + (on ? ' on' : ''));
@@ -252,6 +257,8 @@
     });
     root.classList.toggle('live', live);
     placeLabs();
+    renderHome();
+    app.classList.toggle('athome', !S.dive);
   }
   // рамка параллельной цели — место её зоны; плоскую рамку растягиваем, чтобы звёзды не слиплись
   function boxFor(g, i) {
@@ -267,13 +274,9 @@
   }
   function buildGoal(root, g, gi, base, live) {
     var main = g === V.goal, steps = g.steps, n = litOf(g), raw = steps.map(function (p) { return p.pos; });
-    if (!main) {
-      var fr = boxFor(g, gi), xs = raw.map(function (p) { return p[0]; }), ys = raw.map(function (p) { return p[1]; });
-      var ax = Math.min.apply(0, xs), bx = Math.max.apply(0, xs), ay = Math.min.apply(0, ys), by = Math.max.apply(0, ys);
-      raw = raw.map(function (p) { return [fr[0] + (p[0] - ax) / Math.max(1, bx - ax) * (fr[2] - fr[0]), fr[1] + (p[1] - ay) / Math.max(1, by - ay) * (fr[3] - fr[1])]; });
-    }
+    // каждое созвездие рисуется в полный кадр: на экране оно всегда одно, главный экран — плитки
     var pts = raw.map(P);
-    var c = { id: g.id, main: main, par: !main, goal: g, steps: steps, name: g.name, pts: pts, lab: P(main ? g.lab || [0, 0] : g.frame ? g.frame.lab : [(fr[0] + fr[2]) / 2, fr[3] + 14]) };
+    var c = { id: g.id, main: main, par: !main, goal: g, steps: steps, name: g.name, pts: pts, lab: P(g.lab || [0, 0]) };
     c.el = el('div', 'con ' + (main ? 'main' : 'main par'));
     var lastFresh = 0, nFresh = 0, nComet = 0;
     steps.forEach(function (p, i) {
@@ -340,6 +343,64 @@
       c.lab = [(best[1] - geo.ox) / s, (best[2] - geo.oy) / s];
       css(c.el.querySelector('.lab'), { left: c.lab[0] + 'px', top: c.lab[1] + 'px' });
     });
+  }
+  // ---------- главный экран: секции по брендам, созвездия плитками ----------
+  function miniSvg(pts, dots, segs, loop) {
+    var W = 150, H = 60, pad = 7, xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
+    var x0 = Math.min.apply(0, xs), x1 = Math.max.apply(0, xs), y0 = Math.min.apply(0, ys), y1 = Math.max.apply(0, ys);
+    var q = pts.map(function (p) { return [pad + (p[0] - x0) / Math.max(1, x1 - x0) * (W - 2 * pad), pad + (p[1] - y0) / Math.max(1, y1 - y0) * (H - 2 * pad)]; });
+    var s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, 'class': 'mini', 'aria-hidden': 'true' });
+    var L = loop ? q.concat([q[0]]) : q;
+    for (var i = 1; i < L.length; i++) s.appendChild(svg('line', { x1: L[i - 1][0].toFixed(1), y1: L[i - 1][1].toFixed(1), x2: L[i][0].toFixed(1), y2: L[i][1].toFixed(1), stroke: segs(i), 'stroke-width': '1.3', 'stroke-linecap': 'round' }));
+    q.forEach(function (p, j) { s.appendChild(svg('circle', { cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: '2.8', fill: dots(j) })); });
+    return s;
+  }
+  function tile(c) {
+    var G = c.goal, z = c.zone, live = G && V.live.indexOf(G) >= 0, on = z && z.state === 'on';
+    var myN = G ? V.my.filter(function (p) { return V.gOf[p.id] === G; }).length : 0;
+    var b = el('button', 'tile' + (c.main ? ' main' : '') + (on ? ' on' : '') + (c.doneGoal ? ' gold' : '') + (myN ? ' my' : '') + (G && !live ? ' soon' : ''));
+    b.type = 'button';
+    b.appendChild(el('b', 'tn', c.name));
+    var sub, hold = null;
+    if (G) {
+      var n = litOf(G), dl = n < G.steps.length ? due(G.due) : null;
+      sub = n + ' из ' + G.steps.length + (dl ? ' · ' + dl.short : c.main ? ' · главная цель' : live ? '' : ' · впереди');
+      var hp = live && G.steps.filter(function (p) { return p.state !== 'done' && p.hold; })[0];
+      if (hp) hold = hp.hold;
+    } else if (c.doneGoal) sub = 'закрыта' + (c.doneGoal.medal ? ' · ' + c.doneGoal.medal.name : '');
+    else sub = on ? 'работает' : 'впереди';
+    b.appendChild(el('span', 'ts', sub));
+    if (hold) b.appendChild(el('span', 'th', hold));
+    if (myN) b.appendChild(el('span', 'tme', 'твой ход'));
+    var st = G ? G.steps : c.doneGoal ? c.doneGoal.steps : null;
+    if (st) b.appendChild(miniSvg(st.map(function (p) { return p.pos; }),
+      function (j) { var t = c.doneGoal ? 'done' : st[j].mine ? 'review' : st[j].state; return t === 'done' || t === 'review' ? '#f5c451' : t === 'now' ? '#ff7a59' : st[j].who === ME && V.owner && live && !blocked(st[j]) ? '#ff7a59' : '#4a5296'; },
+      function (i) { return c.doneGoal || (st[i - 1].state === 'done' && st[i].state === 'done') ? '#f5c451' : '#343b72'; }, false));
+    else b.appendChild(miniSvg(z.pts, function () { return on ? '#7dd3c8' : '#4a5296'; }, function () { return on ? '#3f8f88' : '#343b72'; }, !!z.loop));
+    b.setAttribute('aria-label', c.name + ', ' + sub + (myN ? ', твой ход' : ''));
+    b.addEventListener('click', function () { if (!S.dive && !S.pane) diveTo(c.id, null); });
+    return b;
+  }
+  function renderHome() {
+    var h = $('home'), keep = h.scrollTop;
+    h.textContent = '';
+    var by = { mertech: [], sbg: [], all: [] };
+    var rank = function (c) { return c.main ? 0 : c.goal ? (V.live.indexOf(c.goal) >= 0 ? 1 : 2) : c.zone ? (c.zone.state === 'on' ? 3 : 4) : 5; };
+    cons.forEach(function (c, i) { var o = c.goal || c.doneGoal || c.zone; c.ord = i; (by[o.brand] || by.all).push(c); });
+    [['mertech', 'Mertech'], ['sbg', 'SBG'], ['all', 'Общее']].forEach(function (s) {
+      var L = by[s[0]].sort(function (a, b) { return rank(a) - rank(b) || a.ord - b.ord; });
+      if (!L.length) return;
+      var sec = el('section', 'hsec'), hd = el('h2', 'hhead');
+      hd.appendChild(el('span', null, s[1]));
+      var my = V.my.filter(function (p) { return L.some(function (c) { return c.goal === V.gOf[p.id]; }); }).length;
+      if (my) hd.appendChild(el('span', 'hmy', 'твой ход: ' + my));
+      sec.appendChild(hd);
+      var g = el('div', 'hgrid');
+      L.forEach(function (c) { g.appendChild(tile(c)); });
+      sec.appendChild(g);
+      h.appendChild(sec);
+    });
+    h.scrollTop = keep;
   }
   // закрытая цель — маленькое золотое созвездие в углу
   function buildDone(root, dg, slot, d) {
@@ -418,7 +479,7 @@
     diveTo(c.id, V.owner && c.main ? stepId : null);   // у параллельной звёзды на небе мелкие — сначала список
   }
   // клик по пустому небу внутри созвездия — на шаг назад
-  $('sky').addEventListener('click', function (e) { if (D && S.dive && !S.pane && !e.target.closest('.star,.lab')) up(); });
+  $('sky').addEventListener('click', function (e) { if (D && S.dive && !S.pane && !e.target.closest('.star,.lab,#home')) up(); });
 
   // ---------- камера ----------
   // вписываем созвездие в свободное место: под верхними кнопками и над плашкой, какой бы высоты она ни была
@@ -442,6 +503,7 @@
       if (me) q.el.style.setProperty('--inv', String((q.goal ? 1.15 : 1.5) / (geo.s * m.k))); else q.el.style.removeProperty('--inv');
     });
     app.classList.toggle('diving', !!S.dive);
+    app.classList.toggle('athome', !S.dive);
     document.querySelectorAll('.star.sel').forEach(function (n) { n.classList.remove('sel'); });
     if (S.sel) { var n = document.querySelector('.star[data-step="' + S.sel + '"]'); if (n) n.classList.add('sel'); }
     leonSay();
@@ -543,7 +605,7 @@
         setHead('Звезда ' + (i + 1) + ' из ' + c.steps.length + (c.par ? ' · ' + G.name : ''), p.title, p.mine ? 'отмечено' : stateName(st), st, colorOf(st));
         $('shBack').hidden = false;
         var g = el('div', 'grid3');
-        [['Что сделать', p.act, '#7dd3c8'], ['Что мешает', p.block, '#ff9b7e'], ['Готово, когда', p.done, '#f5c451']].forEach(function (r) {
+        [['Что сделать', p.act, '#7dd3c8'], ['Что мешает', holdText(p), '#ff9b7e'], ['Готово, когда', p.done, '#f5c451']].forEach(function (r) {
           if (r[0] === 'Что мешает' && !blocked(p)) return;
           var cell = el('div', 'cell');
           cell.appendChild(css(el('span', 'kick', r[0]), { color: r[2] }));
@@ -559,14 +621,14 @@
         body.appendChild(foot);
       } else if (V.owner) {
         var rest = c.steps.filter(function (x) { return x.state !== 'done'; });
-        setHead(gl + ' из ' + c.steps.length + ' · ' + (c.par ? G.name : 'Главная цель'), rest.length ? 'Нужно доделать' : 'Созвездие горит целиком', rest.length ? 'осталось ' + rest.length : 'готово', 'done', '#f5c451');
+        setHead(gl + ' из ' + c.steps.length + ' · ' + (c.par ? G.name : 'Главная цель'), rest.length ? (V.live.indexOf(G) >= 0 ? 'Нужно доделать' : 'Шаги впереди') : 'Созвездие горит целиком', rest.length ? 'осталось ' + rest.length : 'готово', 'done', '#f5c451');
         if (gd) body.appendChild(gd);
         var rows = el('div', 'rows');
         rest.forEach(function (x, j) { rows.appendChild(stepRow(x, j)); });
         body.appendChild(rows);
         linkBox(body, G.links);
       } else {
-        setHead(c.par ? 'Идёт параллельно' : 'Главная цель', c.name, gl + ' из ' + c.steps.length, 'done', '#f5c451');
+        setHead(!c.par ? 'Главная цель' : V.live.indexOf(G) >= 0 ? 'Идёт параллельно' : 'Впереди', c.name, gl + ' из ' + c.steps.length, 'done', '#f5c451');
         if (gd) body.appendChild(gd);
         body.appendChild(el('p', 'txtp', G.text || ''));
         linkBox(body, G.links);
@@ -626,7 +688,7 @@
     return r;
   }
   // ---------- подзадачи шага: чек-лист; на своих шагах Руслан отмечает касанием (только на устройстве) ----------
-  function canTick(p, x) { return V.owner && p.who === ME && p.state !== 'done' && !x.done; }
+  function canTick(p, x) { return V.owner && isLive(p) && p.state !== 'done' && !x.done; }
   function subsBox(p) {
     var L = p.subs || [];
     if (!L.length) return null;
@@ -650,7 +712,30 @@
       li.appendChild(r); ul.appendChild(li);
     });
     box.appendChild(ul);
+    if (m && V.owner) {
+      var sb = el('button', 'btn coral small subsend', 'Отправить отметки Леону'); sb.type = 'button';
+      sb.addEventListener('click', function (e) { e.stopPropagation(); sendTicks(p); });
+      box.appendChild(sb);
+    }
     return box;
+  }
+  function tickText(p) {
+    var sb = p.subs || [], tk = sb.filter(function (x) { return !x.done && x.mine; });
+    if (!tk.length) return '';
+    return sb.some(function (x) { return !x.done && !x.mine; }) ? '. Отметил подзадачи: ' + tk.map(function (x) { return (sb.indexOf(x) + 1) + ') ' + x.t; }).join('; ') : '. Подзадачи: все ' + sb.length;
+  }
+  function sendTicks(p) {
+    var t = tickText(p); if (!t) return;
+    sendLeon('Шаг ' + V.gOf[p.id].id + '/' + p.id + ' — подзадачи: «' + p.title + '»' + t, 'Открыл Telegram, нажми «Отправить». Леон получит отметки и подтвердит.', 'Скопировано — отправь Леону, он подтвердит отметки.');
+  }
+  function sendLeon(txt, okTg, okCopy) {
+    var tg = inbox();
+    if (tg) {   // открываем сразу, внутри нажатия, иначе браузер сочтёт окно всплывающим; копия — запасной путь
+      copy(txt);
+      var a = el('a'); a.href = tg + '?text=' + encodeURIComponent(txt); a.target = '_blank'; a.rel = 'noopener noreferrer';
+      document.body.appendChild(a); a.click(); a.remove();
+      toast(okTg, 7000);
+    } else copy(txt).then(function (ok) { toast(ok ? okCopy : 'Отправь Леону: ' + txt, 7000); });
   }
   function tickSub(p, x) {
     var sk = 'nebo.subs.' + D.role, sm = load(sk) || {}, m = sm[p.id] || {};
@@ -669,7 +754,7 @@
   $('shBack').addEventListener('click', up);
 
   // ---------- «Готово» от Руслана: отметка на устройстве + текст для Леона ----------
-  function canMark(p) { return p.who === ME && p.state !== 'done' && p.state !== 'review' && !blocked(p); }
+  function canMark(p) { return isLive(p) && p.who === ME && p.state !== 'done' && p.state !== 'review' && !blocked(p); }
   function doneBtn(p) {
     var wrap = el('div', 'markbox');
     if (p.mine) {
@@ -697,17 +782,7 @@
   function mark(p) {
     var pk = 'nebo.pend.' + D.role, pend = load(pk) || {};
     pend[p.id] = Date.now(); store(pk, pend);
-    var txt = 'Шаг ' + V.gOf[p.id].id + '/' + p.id + ' — готово: «' + p.title + '»';
-    var sb = p.subs || [], tk = sb.filter(function (x) { return !x.done && x.mine; });
-    if (tk.length && !sb.some(function (x) { return !x.done && !x.mine; })) txt += '. Подзадачи: все ' + sb.length;
-    else if (tk.length) txt += '. Отметил подзадачи: ' + tk.map(function (x) { return (sb.indexOf(x) + 1) + ') ' + x.t; }).join('; ');
-    var tg = inbox();
-    if (tg) {   // открываем сразу, внутри нажатия, иначе браузер сочтёт окно всплывающим; копия — запасной путь
-      copy(txt);
-      var a = el('a'); a.href = tg + '?text=' + encodeURIComponent(txt); a.target = '_blank'; a.rel = 'noopener noreferrer';
-      document.body.appendChild(a); a.click(); a.remove();
-      toast('Открыл Telegram, нажми «Отправить». Подтвержу — звезда загорится.', 7000);
-    } else copy(txt).then(function (ok) { toast(ok ? 'Скопировано — отправь Леону. Подтвердит, и звезда загорится.' : 'Отправь Леону: ' + txt, 7000); });
+    sendLeon('Шаг ' + V.gOf[p.id].id + '/' + p.id + ' — готово: «' + p.title + '»' + tickText(p), 'Открыл Telegram, нажми «Отправить». Подтвержу — звезда загорится.', 'Скопировано — отправь Леону. Подтвердит, и звезда загорится.');
     relayout();
   }
   function unmark(p) {
@@ -870,7 +945,7 @@
   // к шагу: живая цель — её созвездие с этим шагом, закрытая — её созвездие, остальные — очередь в «Квестах»
   function goStep(id) {
     var g = V.gOf[id]; if (!g) return;
-    if (V.live.indexOf(g) >= 0) fromSky(function () { diveTo(g.id, V.owner ? id : null); });
+    if (conById(g.id)) fromSky(function () { diveTo(g.id, V.owner ? id : null); });
     else goGoal(g);
   }
   function goalCon(g) { return conById(g.id) || conById('d:' + g.id) || cons.filter(function (c) { return c.name === g.name; })[0] || null; }
@@ -890,48 +965,96 @@
     var d = g.status !== 'done' && dueEl(g.due); if (d) top.appendChild(d);
     return top;
   }
-  function renderQuests(b) {
-    var g = V.goal;
-    var many = V.live.length > 1;
-    pnHead('Квесты', !g ? 'Целей пока нет' : many ? 'Целей в работе: ' + V.live.length : g.name, '#ff9b7e');
-    b.appendChild(el('span', 'upd' + (NET ? '' : ' off'), freshness()));
-    if (many) {
-      var gs = el('div', 'qgoals');
-      V.live.forEach(function (x) {
-        var q = el('button', 'qgoal'); q.type = 'button';
-        q.appendChild(goalBar(x, true));
-        q.addEventListener('click', function () { goGoal(x); });
-        gs.appendChild(q);
+  // квест — ход Руслана: что сделать, срок, что открывает, к какой награде ведёт
+  function questCard(p) {
+    var G = V.gOf[p.id], c = el('div', 'quest');
+    c.appendChild(el('span', 'qof', G.name));
+    c.appendChild(el('b', 'qt', p.title));
+    if (p.act) c.appendChild(el('p', 'qact', p.act));
+    var dl = el('dl', 'qmeta'), kv = function (k, v) { dl.appendChild(el('dt', null, k)); var dd = el('dd'); if (typeof v === 'string') dd.textContent = nb(v); else dd.appendChild(v); dl.appendChild(dd); };
+    var d = dueEl(p.due || G.due); if (d) kv('Срок', d);
+    var nx = G.steps.slice(G.steps.indexOf(p) + 1).filter(function (x) { return x.state !== 'done'; }).slice(0, 2).map(function (x) { return '«' + x.title + '»'; });
+    kv('Открывает', p.opens || (nx.length ? 'шаги ' + nx.join(' и ') : 'закрывает цель «' + G.name + '»'));
+    if (G.medal) kv('Награда', 'шаг к медали «' + G.medal.name + '»');
+    c.appendChild(dl);
+    var bx = el('div', 'qbtns'), sb = p.subs || [];
+    var o = el('button', 'btn ghost small', sb.length ? 'Открыть задачи · ' + sb.filter(function (x) { return x.done || x.mine; }).length + ' из ' + sb.length : 'Открыть шаг'); o.type = 'button';
+    o.addEventListener('click', function () { goStep(p.id); });
+    bx.appendChild(o);
+    if (canMark(p)) {
+      var btn = el('button', 'btn coral small', 'Готово'); btn.type = 'button';
+      btn.setAttribute('aria-label', 'Готово: ' + p.title);
+      btn.addEventListener('click', function () { mark(p); });
+      bx.appendChild(btn);
+    }
+    c.appendChild(bx);
+    return c;
+  }
+  // «пока ждём»: шаг стоит — что в той же цели можно делать параллельно
+  function waitBox(b) {
+    if (!V.hold.length) return;
+    // подсказка, а не список: до 5 свободных шагов с ближайшим сроком; чего ждём — по нажатию
+    var gs = [];
+    V.hold.forEach(function (p) { var G = V.gOf[p.id]; if (gs.indexOf(G) < 0) gs.push(G); });
+    var free = [];
+    gs.forEach(function (G) { G.steps.forEach(function (x) { if (x.state !== 'done' && x.state !== 'review' && !x.mine && !blocked(x)) free.push(x); }); });
+    var key = function (x) { return x.due || V.gOf[x.id].due || '9999'; };
+    free.sort(function (x, y) { return key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0; });
+    var s = el('section', 'qgrp wait');
+    s.appendChild(el('h3', null, 'Пока ждём'));
+    s.appendChild(el('p', 'mute', free.length ? 'Часть шагов стоит не из-за тебя. Вот что можно делать уже сейчас:' : 'Часть шагов стоит не из-за тебя. Свободных шагов сейчас нет — ждём.'));
+    var rows = el('div', 'waitfree');
+    free.forEach(function (x, j) { var r = stepRow(x, j, function () { goStep(x.id); }); if (j >= 5) r.hidden = true; rows.appendChild(r); });
+    if (free.length) s.appendChild(rows);
+    var more = function (txt, open) {
+      var m = el('button', 'wmore', txt);
+      m.type = 'button';
+      m.addEventListener('click', function () { open(); m.remove(); });
+      s.appendChild(m);
+    };
+    if (free.length > 5) more('Ещё ' + (free.length - 5), function () { [].forEach.call(rows.children, function (r) { r.hidden = false; }); });
+    var box = el('div', 'waitlist');
+    box.hidden = true;
+    gs.forEach(function (G) {
+      var hs = V.hold.filter(function (p) { return V.gOf[p.id] === G; });
+      hs.sort(function (x, y) { return (y.hold ? 1 : 0) - (x.hold ? 1 : 0); });
+      var c = el('div', 'waitc');
+      c.appendChild(el('b', null, G.name));
+      hs.forEach(function (p) {
+        var r = el('button', 'wrow');
+        r.type = 'button';
+        r.appendChild(el('span', 'wt', p.title));
+        r.appendChild(el('span', 'wh', holdText(p)));
+        r.addEventListener('click', function () { goStep(p.id); });
+        c.appendChild(r);
       });
-      b.appendChild(gs);
-    } else if (g) b.appendChild(goalBar(g));
-    var grp = function (title, cls, list, sub, withBtn) {
+      box.appendChild(c);
+    });
+    more('Чего ждём · ' + V.hold.length, function () { box.hidden = false; });
+    s.appendChild(box);
+    b.appendChild(s);
+  }
+  function renderQuests(b) {
+    var g = V.goal, many = V.live.length > 1;
+    pnHead('Квесты', V.my.length ? 'Твои ходы: ' + V.my.length : 'Твоих ходов сейчас нет', '#ff9b7e');
+    b.appendChild(el('span', 'upd' + (NET ? '' : ' off'), freshness()));
+    b.appendChild(el('p', 'mute qlead', V.my.length ? 'Квест — это твой ход: команда ждёт его, чтобы идти дальше. Сделал — жми «Готово». Леон подтвердит, звезда загорится, медаль и уровень станут ближе.' : 'Сейчас ход команды. Появится твой — он будет здесь.'));
+    V.my.forEach(function (p) { b.appendChild(questCard(p)); });
+    waitBox(b);
+    var grp = function (title, cls, list, sub) {
       if (!list.length) return;
       var s = el('section', 'qgrp ' + cls);
       s.appendChild(el('h3', null, title + ' · ' + list.length));
       if (sub) s.appendChild(el('p', 'mute', sub));
       list.forEach(function (x, j) {
         var row = el('div', 'qrow');
-        var sr = stepRow(x, j, function () { goStep(x.id); }, {
-          noWho: cls === 'me',
-          sub: [cls === 'me' && x.act ? [x.act, 'act'] : null, cls === 'hold' ? [x.block, 'bad'] : null, many ? [V.gOf[x.id].name, 'of'] : null]
-        });
-        row.appendChild(sr);
-        if (withBtn && canMark(x)) {
-          var btn = el('button', 'btn coral small', 'Готово'); btn.type = 'button';
-          btn.setAttribute('aria-label', 'Готово: ' + x.title);
-          btn.addEventListener('click', function () { mark(x); });
-          row.appendChild(btn);
-        }
-        var sbq = subsBox(x); if (sbq) row.appendChild(sbq);
+        row.appendChild(stepRow(x, j, function () { goStep(x.id); }, { sub: [many ? [V.gOf[x.id].name, 'of'] : null] }));
         s.appendChild(row);
       });
       b.appendChild(s);
     };
-    grp('Твой ход', 'me', V.my, inbox() ? 'Сделал — жми «Готово»: откроется Telegram с готовым текстом, останется отправить. Звезда загорится, когда Леон подтвердит.' : 'Сделал — жми «Готово»: текст скопируется, отправь его Леону. Звезда загорится, когда он подтвердит.', true);
     grp('Ждёт подтверждения', 'rev', V.rev, 'Леон проверяет и зажигает звезду сам.');
     grp('Ход команды', 'team', V.team, null);
-    grp('Ждёт', 'hold', V.hold, null);
     if (V.next.length) {
       var s = el('section', 'qgrp soon');
       s.appendChild(el('h3', null, 'Скоро · ' + V.next.length));
@@ -944,7 +1067,6 @@
       V.done.forEach(function (d) { s2.appendChild(el('div', 'soonc', '★ ' + d.name + (d.medal ? ' — «' + d.medal.name + '»' : ''))); });
       b.appendChild(s2);
     }
-    if (g && !V.my.length && !V.team.length && !V.hold.length && !V.rev.length) b.appendChild(el('p', 'txtp', 'Все шаги горят. Леон подтверждает награду.'));
   }
 
   // цель из очереди: тап раскрывает шаги, отмечать их пока нельзя
