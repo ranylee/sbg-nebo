@@ -6,6 +6,11 @@
   var KEEP_DAYS = 30;
   var POLL_MS = 30000;
   var ME = 'Руслан';
+  // «Алиса и Руслан», «Контент Mertech и Алиса»: шаг общий — ход у каждого из названных
+  function meIn(w) { return w === ME || (w || '').split(/\s+и\s+|,\s*/).indexOf(ME) >= 0; }
+  // у Алисы свои шаги помечает сборка (tick); обращение к ней — на «Вы»
+  function isMe(p) { return D.role === 'owner' ? meIn(p.who) : !!p.tick; }
+  function vy(a, b) { return D && D.role === 'alisa' ? b : a; }
   var $ = function (id) { return document.getElementById(id); };
   var app = $('app');
   var RM = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -175,9 +180,9 @@
       goal: g, steps: steps, lit: lit, total: steps.length, now: now, fresh: fresh, freshN: freshN, owner: owner,
       done: goals.filter(function (x) { return x.status === 'done'; }),
       next: goals.filter(function (x) { return x.status === 'next' && live.indexOf(x) < 0; }),
-      goals: goals, live: live, work: work, all: all, gOf: gOf,
-      my: owner ? work.filter(function (p) { return p.who === ME && open(p) && !blocked(p); }) : [],
-      team: owner ? work.filter(function (p) { return open(p) && p.who !== ME && !blocked(p); }) : [],
+      goals: goals, live: live, work: work, all: all, gOf: gOf, cards: owner || !!D.cards,
+      my: owner ? work.filter(function (p) { return meIn(p.who) && open(p) && !blocked(p); }) : [],
+      team: owner ? work.filter(function (p) { return open(p) && !meIn(p.who) && !blocked(p); }) : [],
       hold: owner ? work.filter(function (p) { return open(p) && blocked(p); }) : [],
       rev: work.filter(function (p) { return p.state === 'review' || p.mine; }),
       levels: (D.levels || []).slice().sort(function (a, b) { return a.at - b.at; }),
@@ -196,7 +201,8 @@
   }
 
   function leonLine() {
-    if (S.dive) return 'Нажми на пустое небо — вернёмся к карте.';
+    if (S.dive) return vy('Нажми на пустое небо — вернёмся к карте.', 'Нажмите на пустое небо — вернёмся к карте.');
+    if (D.role === 'alisa') return 'Нажмите на созвездие — внутри Ваши шаги и подзадачи.';
     if (!V.goal) return V.done.length ? 'Все цели закрыты. Леон готовит следующую.' : 'Целей пока нет.';
     if (!V.owner) return D.role === 'anvar' ? 'Нажми на созвездие, чтобы посмотреть, что это. Цифры — в дашборде.' : 'Нажми на созвездие, чтобы посмотреть, что это.';
     if (V.my.length) {
@@ -287,7 +293,7 @@
     });
     steps.forEach(function (p, i) {
       var st = p.mine ? 'review' : p.state;
-      var cls = 'star st-' + st + (p.mine ? ' mine' : '') + (i === steps.length - 1 ? ' st-last' : '') + (p.who === ME && V.owner && st !== 'done' && st !== 'review' && !blocked(p) ? ' my' : '');
+      var cls = 'star st-' + st + (p.mine ? ' mine' : '') + (i === steps.length - 1 ? ' st-last' : '') + (meIn(p.who) && V.owner && st !== 'done' && st !== 'review' && !blocked(p) ? ' my' : '');
       var d = base + 200 + i * 70;
       if (V.fresh[p.id]) { cls += ' fresh'; d = base + 1900 + (nFresh++) * 250; lastFresh = d; }
       if (V.comet[p.id]) { cls += ' comet'; d = (live ? 200 : base + 1600) + (nComet++) * 160; }
@@ -403,7 +409,7 @@
     if (myN) b.appendChild(el('span', 'tme', 'твой ход'));
     var st = G ? G.steps : c.doneGoal ? c.doneGoal.steps : null;
     if (st) b.appendChild(miniSvg(st.map(function (p) { return p.pos; }),
-      function (j) { var t = c.doneGoal ? 'done' : st[j].mine ? 'review' : st[j].state; return t === 'done' || t === 'review' ? '#f5c451' : t === 'now' ? '#ff7a59' : st[j].who === ME && V.owner && live && !blocked(st[j]) ? '#ff7a59' : '#4a5296'; },
+      function (j) { var t = c.doneGoal ? 'done' : st[j].mine ? 'review' : st[j].state; return t === 'done' || t === 'review' ? '#f5c451' : t === 'now' ? '#ff7a59' : meIn(st[j].who) && V.owner && live && !blocked(st[j]) ? '#ff7a59' : '#4a5296'; },
       function (i) { return c.doneGoal || (st[i - 1].state === 'done' && st[i].state === 'done') ? '#f5c451' : bk[1]; }, false, kd));
     else b.appendChild(miniSvg(z.pts, function () { return on ? '#7dd3c8' : '#4a5296'; }, function () { return on ? '#3f8f88' : bk[1]; }, !!z.loop, kd));
     b.setAttribute('aria-label', c.name + ', ' + sub + (myN ? ', твой ход' : ''));
@@ -509,7 +515,7 @@
   // касание и клик: сразу влёт; внутри созвездия — выбор звезды
   function tap(ev, c, stepId) {
     if (S.dive) {
-      if (S.dive === c.id && stepId && V.owner) selectStep(stepId);
+      if (S.dive === c.id && stepId && V.cards) selectStep(stepId);
       return;
     }
     diveTo(c.id, V.owner && c.main ? stepId : null);   // у параллельной звёзды на небе мелкие — сначала список
@@ -643,19 +649,20 @@
         var g = el('div', 'grid3');
         [['Что сделать', p.act, '#7dd3c8'], ['Что мешает', holdText(p), '#ff9b7e'], ['Готово, когда', p.done, '#f5c451']].forEach(function (r) {
           if (r[0] === 'Что мешает' && !blocked(p)) return;
+          if (!V.owner && !r[1]) return;
           var cell = el('div', 'cell');
           cell.appendChild(css(el('span', 'kick', r[0]), { color: r[2] }));
           cell.appendChild(el('span', 'txt', r[1] || '—'));
           g.appendChild(cell);
         });
-        body.appendChild(g);
+        if (g.children.length) body.appendChild(g);
         var sbx = subsBox(p); if (sbx) body.appendChild(sbx);
         var foot = el('div', 'foot');
         foot.appendChild(el('span', 'who', 'Отвечает: ' + (p.who || '—') + (p.state === 'done' && p.doneAt ? ' · горит с ' + fmtDate(p.doneAt) : '')));
         var pd = p.state !== 'done' && dueEl(p.due); if (pd) foot.appendChild(pd);
-        if (V.owner) foot.appendChild(doneBtn(p));
+        if (V.cards) foot.appendChild(doneBtn(p));
         body.appendChild(foot);
-      } else if (V.owner) {
+      } else if (V.cards) {
         var rest = c.steps.filter(function (x) { return x.state !== 'done'; });
         setHead(gl + ' из ' + c.steps.length + ' · ' + (c.par ? G.name : 'Главная цель'), rest.length ? (V.live.indexOf(G) >= 0 ? 'Нужно доделать' : 'Шаги впереди') : 'Созвездие горит целиком', rest.length ? 'осталось ' + rest.length : 'готово', 'done', '#f5c451');
         if (gd) body.appendChild(gd);
@@ -708,7 +715,7 @@
   function stepRow(x, j, onClick, o) {
     o = o || {};
     var st = x.mine ? 'review' : x.state;
-    var r = el('button', 'row' + (st === 'now' ? ' now' : '') + (x.who === ME && V.owner && st !== 'review' && !blocked(x) ? ' mine-turn' : ''));
+    var r = el('button', 'row' + (st === 'now' ? ' now' : '') + (meIn(x.who) && V.owner && st !== 'review' && !blocked(x) ? ' mine-turn' : ''));
     r.type = 'button';
     css(r, { '--d': ms((S.fresh && !reduced() ? 650 : 0) + j * 50), '--sc': colorOf(st) });
     r.appendChild(el('span', 'rd'));
@@ -724,7 +731,7 @@
     return r;
   }
   // ---------- подзадачи шага: чек-лист; на своих шагах Руслан отмечает касанием (только на устройстве) ----------
-  function canTick(p, x) { return V.owner && isLive(p) && p.state !== 'done' && !x.done; }
+  function canTick(p, x) { return (V.owner || !!p.tick) && isLive(p) && p.state !== 'done' && !x.done; }
   function subsBox(p) {
     var L = p.subs || [];
     if (!L.length) return null;
@@ -748,7 +755,7 @@
       li.appendChild(r); ul.appendChild(li);
     });
     box.appendChild(ul);
-    if (m && V.owner) {
+    if (m && V.cards) {
       var sb = el('button', 'btn coral small subsend', 'Отправить отметки Леону'); sb.type = 'button';
       sb.addEventListener('click', function (e) { e.stopPropagation(); sendTicks(p); });
       box.appendChild(sb);
@@ -758,11 +765,11 @@
   function tickText(p) {
     var sb = p.subs || [], tk = sb.filter(function (x) { return !x.done && x.mine; });
     if (!tk.length) return '';
-    return sb.some(function (x) { return !x.done && !x.mine; }) ? '. Отметил подзадачи: ' + tk.map(function (x) { return (sb.indexOf(x) + 1) + ') ' + x.t; }).join('; ') : '. Подзадачи: все ' + sb.length;
+    return sb.some(function (x) { return !x.done && !x.mine; }) ? vy('. Отметил подзадачи: ', '. Отмечены подзадачи: ') + tk.map(function (x) { return (sb.indexOf(x) + 1) + ') ' + x.t; }).join('; ') : '. Подзадачи: все ' + sb.length;
   }
   function sendTicks(p) {
     var t = tickText(p); if (!t) return;
-    sendLeon('Шаг ' + V.gOf[p.id].id + '/' + p.id + ' — подзадачи: «' + p.title + '»' + t, 'Открыл Telegram, нажми «Отправить». Леон получит отметки и подтвердит.', 'Скопировано — отправь Леону, он подтвердит отметки.');
+    sendLeon('Шаг ' + V.gOf[p.id].id + '/' + p.id + ' — подзадачи: «' + p.title + '»' + t, vy('Открыл Telegram, нажми «Отправить». Леон получит отметки и подтвердит.', 'Открылся Telegram, нажмите «Отправить». Леон получит отметки и подтвердит.'), vy('Скопировано — отправь Леону, он подтвердит отметки.', 'Скопировано — отправьте Леону, он подтвердит отметки.'));
   }
   function sendLeon(txt, okTg, okCopy) {
     var tg = inbox();
@@ -771,7 +778,7 @@
       var a = el('a'); a.href = tg + '?text=' + encodeURIComponent(txt); a.target = '_blank'; a.rel = 'noopener noreferrer';
       document.body.appendChild(a); a.click(); a.remove();
       toast(okTg, 7000);
-    } else copy(txt).then(function (ok) { toast(ok ? okCopy : 'Отправь Леону: ' + txt, 7000); });
+    } else copy(txt).then(function (ok) { toast(ok ? okCopy : vy('Отправь Леону: ', 'Отправьте Леону: ') + txt, 7000); });
   }
   function tickSub(p, x) {
     var sk = 'nebo.subs.' + D.role, sm = load(sk) || {}, m = sm[p.id] || {};
@@ -790,7 +797,7 @@
   $('shBack').addEventListener('click', up);
 
   // ---------- «Готово» от Руслана: отметка на устройстве + текст для Леона ----------
-  function canMark(p) { return isLive(p) && p.who === ME && p.state !== 'done' && p.state !== 'review' && !blocked(p); }
+  function canMark(p) { return isLive(p) && isMe(p) && p.state !== 'done' && p.state !== 'review' && !blocked(p); }
   function doneBtn(p) {
     var wrap = el('div', 'markbox');
     if (p.mine) {
@@ -818,7 +825,7 @@
   function mark(p) {
     var pk = 'nebo.pend.' + D.role, pend = load(pk) || {};
     pend[p.id] = Date.now(); store(pk, pend);
-    sendLeon('Шаг ' + V.gOf[p.id].id + '/' + p.id + ' — готово: «' + p.title + '»' + tickText(p), 'Открыл Telegram, нажми «Отправить». Подтвержу — звезда загорится.', 'Скопировано — отправь Леону. Подтвердит, и звезда загорится.');
+    sendLeon('Шаг ' + V.gOf[p.id].id + '/' + p.id + ' — готово: «' + p.title + '»' + tickText(p), vy('Открыл Telegram, нажми «Отправить». Подтвержу — звезда загорится.', 'Открылся Telegram, нажмите «Отправить». Леон подтвердит — звезда загорится.'), vy('Скопировано — отправь Леону. Подтвердит, и звезда загорится.', 'Скопировано — отправьте Леону. Подтвердит, и звезда загорится.'));
     relayout();
   }
   function unmark(p) {
@@ -1439,6 +1446,7 @@
     $('lvlNo').textContent = String(cur.n);
     $('lvlTxt').textContent = nb(cur.name + (V.goal ? ' · ' + (app.clientWidth < 480 ? V.lit + '/' + V.total : V.lit + ' из ' + V.total + ' ' + plural(V.total, 'звезды', 'звёзд', 'звёзд')) : ''));
     $('qBtn').hidden = !V.owner;
+    $('lvl').hidden = $('hallBtn').hidden = D.role === 'alisa';   // у Алисы только её шаги: без уровней и наград
     $('qN').textContent = String(V.my.length);
     $('qBtn').classList.toggle('hot', V.my.length > 0);
     $('botBtn').hidden = !(D.bots && D.bots.length);
