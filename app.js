@@ -1331,6 +1331,13 @@
     return 'работал ' + (x.toDateString() === new Date().toDateString() ? 'сегодня' : two(x.getDate()) + '.' + two(x.getMonth() + 1));
   }
   // плашка «модель и лимит»: [короткий текст, класс, пояснение]
+  // где крутится: в облаке (без компьютера Руслана), на его компьютере (launchd) или во вкладке Claude (пока открыта сессия)
+  function botHost(b) {
+    if (b.state === 'off') return null;
+    if (b.group === 'team') return ['вкладка Claude: пока сессия открыта', 'tab', 'Работает во вкладке Claude на твоём компьютере: пока вкладка открыта.'];
+    if (b.cloud) return ['в облаке: без твоего компьютера', 'cloud', 'Работает в облаке, твой компьютер и сессия не нужны.'];
+    return ['на компьютере: пока он включён', 'local', 'Запускается на твоём компьютере по расписанию. Сессия Claude не нужна, но компьютер должен быть включён.'];
+  }
   function botModel(b) {
     if (b.group === 'team' || typeof b.limit !== 'boolean') return null;
     if (b.limit) return [b.model + ' — тратит лимит', 'lim', b.modelWhen ? 'Модель включается ' + b.modelWhen + '.' : ''];
@@ -1362,6 +1369,7 @@
         var t = botTag(x), ch = botRan(x), md = botModel(x);
         if (x.group !== 'team') c.appendChild(el('span', 'bbr', BN[brandKey(x)]));
         c.appendChild(el('span', 'tag ' + t[1], t[0]));
+        var hs = botHost(x); if (hs) c.appendChild(el('span', 'hst ' + hs[1], hs[0]));
         if (md) c.appendChild(el('span', 'mdl ' + md[1], md[0]));
         if (md && md[1] === 'lim' && x.modelWhen) c.appendChild(el('small', 'mdw', x.modelWhen));
         if (ch) c.appendChild(el('small', 'chk', ch));
@@ -1399,7 +1407,7 @@
     }
     if (x.does) info.appendChild(el('p', 'txtp', x.does));
     var dl = el('div', 'kvs');
-    [['Бренд', x.group === 'team' ? '' : ({ mertech: 'Mertech', sbg: 'SBG', all: 'Общее: SBG и Mertech' })[brandKey(x)]], ['Где живёт', x.where], ['Когда работает', x.group === 'team' && /^по задачам/i.test(x.when || '') ? '' : x.when], ['Последнее', x.last]].forEach(function (r) {
+    [['Бренд', x.group === 'team' ? '' : ({ mertech: 'Mertech', sbg: 'SBG', all: 'Общее: SBG и Mertech' })[brandKey(x)]], ['Где работает', (botHost(x) || [])[2]], ['Куда выходит', x.where], ['Когда работает', x.group === 'team' && /^по задачам/i.test(x.when || '') ? '' : x.when], ['Последнее', x.last]].forEach(function (r) {
       if (!r[1]) return;
       var p = el('p', 'kv'); p.appendChild(el('span', 'k', r[0])); p.appendChild(el('span', null, r[1])); dl.appendChild(p);
     });
