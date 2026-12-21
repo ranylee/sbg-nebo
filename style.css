@@ -563,3 +563,18 @@ button.subr:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 .hst.cloud{background:#10243a;color:#8fd0ff;border-color:#2c5f8a}
 .hst.local{background:#2a2030;color:#e0b8ff;border-color:#6a4a8a}
 .hst.tab{background:#1d1f2e;color:#aab0d0;border-color:#3a3f5c}
+/* «Вопросы и дела» в квестах (21.12) */
+.qgrp.asks h3{color:#ff9b7e}
+.askc{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:16px;border:1px solid #4a3350;background:#16122a}
+.askc>b{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.askl{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;counter-reset:ask}
+.ask{display:flex;flex-direction:column;gap:4px;padding:9px 10px 9px 36px;border-radius:12px;background:#10143a;position:relative;counter-increment:ask}
+.ask::before{content:counter(ask);position:absolute;left:10px;top:9px;width:18px;font-size:12px;line-height:1.5;text-align:center;color:#ff9b7e;font-variant-numeric:tabular-nums}
+.ask .askt{font-size:14px;line-height:1.35;color:#ffe1d6;text-wrap:pretty;overflow-wrap:anywhere}
+.ask .askn{font-size:12px;line-height:1.35;color:#ffb9a6;text-wrap:pretty}
+.askgo{display:flex;flex-wrap:wrap;gap:6px}
+.askb{min-height:32px;padding:5px 11px;border-radius:999px;border:1px solid #3d4a8a;background:#0d1130;color:#c9d0ff;font:inherit;font-size:12px;line-height:1.3;text-align:left;cursor:pointer}
+.askb:focus-visible{outline:2px solid #7dd3c8;outline-offset:2px}
+/* «Работает само»: что-то работает с ошибкой — кнопка на главной красная с точкой (21.12) */
+#botBtn.bad{border-color:#b2452f;color:#ffb9a6}
+#botBtn.bad::after{content:"";display:inline-block;width:8px;height:8px;margin-left:8px;border-radius:50%;background:var(--coral);vertical-align:middle}

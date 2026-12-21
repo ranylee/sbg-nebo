@@ -1,6 +1,6 @@
 /* Небо проекта: работа без сети. Сначала сеть, при обрыве — последняя сохранённая версия. */
-var CACHE = 'nebo-91981cbf38';
-var SHELL = ['./', 'index.html', 'style.css?v=91981cbf38', 'app.js?v=91981cbf38', 'bots.css?v=91981cbf38', 'bots_art.js?v=91981cbf38', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+var CACHE = 'nebo-69ae704040';
+var SHELL = ['./', 'index.html', 'style.css?v=69ae704040', 'app.js?v=69ae704040', 'bots.css?v=69ae704040', 'bots_art.js?v=69ae704040', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
 });

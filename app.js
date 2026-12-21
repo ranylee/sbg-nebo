@@ -1077,12 +1077,48 @@
     s.appendChild(box);
     b.appendChild(s);
   }
+  // «Вопросы и дела» (21.12): открытые вопросы и дела Руслана одним списком; пункт ведёт на готовый шаг, если он есть
+  function asksBox(b) {
+    var L = V.owner ? (D.asks || []).filter(function (a) { return !a.done; }) : [];
+    if (!L.length) return;
+    var s = el('section', 'qgrp asks');
+    s.appendChild(el('h3', null, 'Вопросы и дела · ' + L.length));
+    s.appendChild(el('p', 'mute', 'Всё, что ждёт твоего ответа или действия. Ответ — Леону, пункт закроется здесь.'));
+    [['q', 'Вопросы'], ['todo', 'Дела']].forEach(function (k) {
+      var part = L.filter(function (a) { return a.kind === k[0]; });
+      if (!part.length) return;
+      var c = el('div', 'askc');
+      c.appendChild(el('b', null, k[1] + ' · ' + part.length));
+      var ol = el('ol', 'askl');
+      part.forEach(function (a) {
+        var li = el('li', 'ask');
+        li.appendChild(el('span', 'askt', a.t));
+        if (a.note) li.appendChild(el('span', 'askn', a.note));
+        var to = (a.steps || []).filter(function (id) { return V.gOf[id]; });
+        if (to.length) {
+          var go = el('span', 'askgo');
+          to.forEach(function (id) {
+            var g = el('button', 'askb', V.gOf[id].name + ' →'); g.type = 'button';
+            g.setAttribute('aria-label', 'Открыть шаг в созвездии «' + V.gOf[id].name + '»');
+            g.addEventListener('click', function () { goStep(id); });
+            go.appendChild(g);
+          });
+          li.appendChild(go);
+        }
+        ol.appendChild(li);
+      });
+      c.appendChild(ol);
+      s.appendChild(c);
+    });
+    b.appendChild(s);
+  }
   function renderQuests(b) {
     var g = V.goal, many = V.live.length > 1;
     pnHead('Квесты', V.my.length ? 'Твои ходы: ' + V.my.length : 'Твоих ходов сейчас нет', '#ff9b7e');
     b.appendChild(el('span', 'upd' + (NET ? '' : ' off'), freshness()));
     b.appendChild(el('p', 'mute qlead', V.my.length ? 'Квест — это твой ход: команда ждёт его, чтобы идти дальше. Сделал — жми «Готово». Леон подтвердит, звезда загорится, медаль и уровень станут ближе.' : 'Сейчас ход команды. Появится твой — он будет здесь.'));
     V.my.forEach(function (p) { b.appendChild(questCard(p)); });
+    asksBox(b);
     waitBox(b);
     var grp = function (title, cls, list, sub) {
       if (!list.length) return;
@@ -1450,6 +1486,7 @@
     $('qN').textContent = String(V.my.length);
     $('qBtn').classList.toggle('hot', V.my.length > 0);
     $('botBtn').hidden = !(D.bots && D.bots.length);
+    $('botBtn').classList.toggle('bad', (D.bots || []).some(function (x) { return x.group !== 'team' && botOn(x) && x.fail; }));
     var dash = D.dashUrl && /^https:\/\//.test(D.dashUrl) ? D.dashUrl : null;
     $('dashBtn').hidden = !dash; if (dash) $('dashBtn').href = dash;
     css(document.documentElement, { '--neb': String(0.35 + 0.65 * (V.total ? V.lit / V.total : 1)) });
