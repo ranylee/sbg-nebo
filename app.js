@@ -1594,6 +1594,26 @@
   window.addEventListener('online', poll);
   setInterval(poll, POLL_MS);
 
+  // Новая версия кода: открытая вкладка узнаёт о ней сама. Вход запомнен — перезагружаемся молча, нет — просим обновить.
+  var VER = '1858f0eb7b', verTold = '';
+  function vcheck() {
+    if (VER.charAt(0) === '_' || document.hidden) return;
+    var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
+      var v = j && /^[0-9a-f]{6,20}$/.test(j.v || '') ? j.v : null;
+      if (!v || v === VER) return;
+      var tried = null; try { tried = sessionStorage.getItem('nebo.tried'); } catch (e) {}
+      if (tried === v) return;                                   // одна попытка на версию: без круга перезагрузок
+      return keyGet().then(function (k) {
+        if (K && !(k && k.key && k.exp > Date.now())) { if (verTold !== v) { verTold = v; toast('Вышла новая версия пульта. Обнови страницу, когда будет удобно.'); } return; }
+        try { sessionStorage.setItem('nebo.tried', v); } catch (e) { return; }
+        location.reload();
+      });
+    }).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) vcheck(); });
+  setInterval(vcheck, 300000);
+
   // ---------- фон ----------
   function dust() {
     var seed = 11, rnd = function () { return (seed = (seed * 16807) % 2147483647) / 2147483647; };
