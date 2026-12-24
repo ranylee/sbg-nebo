@@ -299,7 +299,7 @@
     var s = geo.s, busy = [], px = function (p) { return [geo.ox + p[0] * s, geo.oy + p[1] * s]; };
     var add = function (x0, y0, x1, y1, k) { busy.push([x0, y0, x1, y1, k]); };
     var a0 = app.getBoundingClientRect();
-    ['lvl', 'dashBtn', 'outBtn', 'leon', 'qBtn', 'botBtn', 'hallBtn'].forEach(function (id) {
+    ['lvl', 'dashBtn', 'outBtn', 'leon', 'qBtn', 'botBtn', 'pathBtn', 'hallBtn'].forEach(function (id) {
       var q = $(id).getBoundingClientRect(); if (q.width) add(q.left - a0.left - 6, q.top - a0.top - 6, q.right - a0.left + 6, q.bottom - a0.top + 6, 14);
     });
     cons.forEach(function (c) {
@@ -1101,12 +1101,12 @@
   }
   function openBot(id) { openSub({ bot: id }); }
   function showPane() {
-    var p = $('pane');
+    var p = $('pane'), was = !p.hidden && p.hasAttribute('data-auto') ? $('pnBody').scrollTop : -1;
     renderPane();
     if (p.hidden) { p.hidden = false; void p.offsetWidth; }
     p.classList.add('open');
     app.classList.add('paned');
-    $('pnBody').scrollTop = 0;
+    $('pnBody').scrollTop = was >= 0 && p.hasAttribute('data-auto') ? was : 0;
   }
   function hidePane() {
     var p = $('pane');
@@ -1120,9 +1120,11 @@
     b.textContent = '';
     $('pnBack').hidden = !(S.bot || S.lev);
     $('pane').dataset.kind = S.pane;
+    $('pane').removeAttribute('data-auto');
     if (S.pane === 'quests') renderQuests(b);
     else if (S.pane === 'levels') { var lv = S.lev && V.levels.filter(function (l) { return l.n === S.lev; })[0]; if (lv) renderLevel(b, lv); else renderLevels(b); }
-    else if (S.pane === 'bots') { if (S.bot) renderBot(b, S.bot); else renderBots(b); }
+    else if (S.pane === 'path') renderPath(b);
+    else if (S.pane === 'bots') { if (autoL() && (!S.bot || S.bot.indexOf('a:') === 0)) renderAuto(b); else if (S.bot) renderBot(b, S.bot); else renderBots(b); }
   }
   function pnHead(kick, title, color) {
     var k = $('pnKick'); k.textContent = nb(kick); k.style.color = color || '';
@@ -1540,12 +1542,15 @@
     if (b.state === 'build') return ['собирается · ' + (b.progress || 0) + '%', 'done'];
     return ['впереди', ''];
   }
-  function renderBots(b) {
-    var B = (D.bots || []).filter(function (x) { return x.group !== 'team'; }), T = (D.bots || []).filter(function (x) { return x.group === 'team'; });
+  function renderBots(b, rest) {
+    var cov = {}; (rest || []).forEach(function (a) { cov[a.id] = 1; });
+    var B = (D.bots || []).filter(function (x) { return x.group !== 'team' && !cov[x.id]; }), T = (D.bots || []).filter(function (x) { return x.group === 'team'; });
     var on = B.filter(botOn), bad = on.filter(function (x) { return x.fail; }).length;
     var BN = { mertech: 'Mertech', sbg: 'SBG', all: 'Общее' };
-    pnHead('Работает само', 'Работает ' + on.length + ' из ' + B.length + (bad ? ' · с ошибкой ' + bad : ''), bad ? '#ff7a59' : '#7dd3c8');
-    b.appendChild(el('p', 'mute lead', 'Боты и автоматизации, которые работают без тебя. На каждой карточке видно, тратит ли она лимит. Нажми — увидишь, что делает и где живёт.'));
+    if (!rest) {
+      pnHead('Работает само', 'Работает ' + on.length + ' из ' + B.length + (bad ? ' · с ошибкой ' + bad : ''), bad ? '#ff7a59' : '#7dd3c8');
+      b.appendChild(el('p', 'mute lead', 'Боты и автоматизации, которые работают без тебя. На каждой карточке видно, тратит ли она лимит. Нажми — увидишь, что делает и где живёт.'));
+    }
     var i = 0, grid = function (title, list) {
       if (!list.length) return;
       var s = el('section', 'qgrp'), box = el('div', 'bots');
@@ -1569,7 +1574,7 @@
       });
       s.appendChild(box); b.appendChild(s);
     };
-    grid('Боты и автоматизации', B.filter(botOn));
+    grid(rest ? 'Ещё работает само' : 'Боты и автоматизации', B.filter(botOn));
     grid('Собирается и впереди', B.filter(function (x) { return !botOn(x); }));
     if (V.done.length) {
       var s2 = el('section', 'qgrp donegrp');
@@ -1579,6 +1584,213 @@
     }
     grid('Отделы', T);
     morph(b);
+  }
+  // ---------- «Путь клиента»: шесть шагов от показа до оплаты. Только владелец; числа считает path.py из выгрузок ----------
+  var PT = { per: null, sel: null }, PMON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  function pathD() { return V && V.owner && D && D.path && D.path.per && D.path.per['7'] ? D.path : null; }
+  function pathPer(P) { return PT.per && P.per[PT.per] ? PT.per : P.per['7'].idle && P.per['30'] && !P.per['30'].idle ? '30' : '7'; }   // 7 дней пусты — сразу 30
+  function pathDay(d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? +m[3] + '\u00a0' + PMON[+m[2] - 1] : ''; }
+  function pathNum(v) { return typeof v === 'number' ? String(v).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') : String(v); }
+  function renderPath(b) {
+    var P = pathD(); if (!P) { pnHead('Путь клиента', 'Данных пока нет'); return; }
+    var pk = pathPer(P), per = P.per[pk], N = per.nodes, by = function (id) { return N.filter(function (n) { return n.id === id; })[0]; };
+    var brk = N.filter(function (n) { return n.st === 'break'; });
+    if (!by(PT.sel)) PT.sel = (brk[0] || N[1] || N[0]).id;
+    pnHead('Путь клиента ' + P.dir, brk.length > 1 ? 'Обрывы: ' + brk.map(function (n) { return '«' + n.nm + '»'; }).join(', ') : brk.length ? 'Обрыв на шаге «' + brk[0].nm + '»' : per.idle ? 'За эти дни заявок не было' : 'Обрывов нет', brk.length ? '#ff7a59' : '#f5c451');
+    var top = el('div', 'kp-top'), sw = el('div', 'kp-sw'), lg = el('div', 'kp-lg');
+    [['7', '7 дней'], ['30', '30 дней']].forEach(function (x) {
+      var t = el('button', null, x[1]); t.type = 'button'; t.setAttribute('aria-pressed', pk === x[0] ? 'true' : 'false');
+      t.addEventListener('click', function () { PT.per = x[0]; renderPane(); }); sw.appendChild(t);
+    });
+    top.appendChild(sw);
+    top.appendChild(el('span', 'kp-win', pathDay(per.win[0]) + ' — ' + pathDay(per.win[1]) + ', обновлено ' + fmtTime(P.upd)));
+    [['ok', 'данные есть'], ['break', 'обрыв'], ['none', 'нет данных']].forEach(function (x) { var s = el('span', 's-' + x[0]); s.appendChild(el('i')); s.appendChild(document.createTextNode(x[1])); lg.appendChild(s); });
+    top.appendChild(lg); b.appendChild(top);
+    if (P.adsIdle) b.appendChild(el('p', 'kp-idle', 'Реклама сейчас не идёт' + (P.last ? '. Последний расход: ' + pathDay(P.last) : '') + '.' + (per.idle && pk === '7' && !P.per['30'].idle ? ' За 30 дней данные есть: переключи период.' : '')));
+    var flow = el('div', 'kp-flow'), det = el('div', 'kp-det');
+    N.forEach(function (n, i) {
+      var a = el('button', 'kp-node s-' + n.st + (N[i + 1] && N[i + 1].st === 'none' ? ' s-pre' : '')); a.type = 'button'; a.setAttribute('aria-pressed', n.id === PT.sel ? 'true' : 'false');
+      a.appendChild(el('i', 'kstar')); var seg = el('span', 'kseg'); if (n.drop) seg.appendChild(el('span', 'kdrop', '−' + pathNum(n.drop))); a.appendChild(seg);
+      var box = el('span', 'kbox'); box.appendChild(el('span', 'knm', n.nm));
+      box.appendChild(el('b', 'knum', n.num == null ? 'нет данных' : pathNum(n.num))); box.appendChild(el('small', null, n.un)); a.appendChild(box);
+      a.addEventListener('click', function () {
+        PT.sel = n.id; [].forEach.call(flow.children, function (q) { q.setAttribute('aria-pressed', q === a ? 'true' : 'false'); });
+        pathDetail(det, n); if (window.matchMedia('(max-width:760px)').matches) det.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+      });
+      flow.appendChild(a);
+    });
+    b.appendChild(flow); pathDetail(det, by(PT.sel)); b.appendChild(det);
+  }
+  function pathDetail(det, n) {
+    det.textContent = '';
+    var c = el('article', 'kp-card s-' + n.st), r = el('article', 'kp-card');
+    c.appendChild(el('h3', null, n.nm)); c.appendChild(el('p', 'kp-lead', n.lead));
+    if (n.weak) c.appendChild(el('p', 'kp-weak', n.weak));
+    if (n.bars && n.bars.length) {
+      var max = Math.max.apply(null, n.bars.map(function (x) { return x[1]; })) || 1, bs = el('div', 'kp-bars');
+      c.appendChild(el('h4', null, n.bt));
+      n.bars.forEach(function (x) { var row = el('div', 'kp-bar'); row.appendChild(el('span', null, x[0])); row.appendChild(el('b', null, pathNum(x[1]))); var i = el('i'); css(i, { '--w': Math.round(x[1] / max * 100) + '%' }); row.appendChild(i); bs.appendChild(row); });
+      c.appendChild(bs);
+    }
+    if (WR()) c.appendChild(sayBox('fix', 'auto:path-' + n.id, 'Путь клиента ' + D.path.dir + ': ' + n.nm));
+    r.appendChild(el('h3', null, 'Что на этом шаге'));
+    var dl = el('dl', 'adl');
+    n.rows.forEach(function (x) { var v = x[1]; autoRow(dl, x[0], /^\d{4}-\d\d-\d\dT/.test(v) ? fmtTime(v) : pathNum(v), x[2] ? 'hot' : null); });
+    r.appendChild(dl);
+    if (n.fix && n.fix.length) {
+      r.appendChild(el('h4', null, 'Просьбы исправить'));
+      var fl = el('ul', 'afix');
+      n.fix.forEach(function (f) { var li = el('li'); li.appendChild(el('b', f.st === 'готово' ? 'ok' : null, f.st)); li.appendChild(el('small', null, fmtTime(f.at, true))); li.appendChild(el('span', null, f.t)); fl.appendChild(li); });
+      r.appendChild(fl);
+    }
+    det.appendChild(c); det.appendChild(r);
+  }
+
+  // ---------- «Автоматизации»: герои и панель. Только владелец; состояние и запуски — из журналов (auto.py) ----------
+  var AST = { on: 'работает', bad: 'ошибка', gap: 'никто не получает', off: 'выключен', wait: 'ждёт своего часа' };
+  var AU = { sel: null, more: false, run: false };
+  function autoL() { return V && V.owner && D && D.auto && D.auto.length ? D.auto : null; }
+  function autoBy(id) { return (autoL() || []).filter(function (a) { return a.id === id; })[0] || null; }
+  function autoDay(d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? m[3] + '.' + m[2] : ''; }
+  function autoRow(dl, k, v, cls) { var r = el('div'); r.appendChild(el('dt', null, k)); r.appendChild(el('dd', cls || null, v == null || v === '' ? 'нет данных' : v)); dl.appendChild(r); }
+  // следующий запуск: точное время считает сборка (next), у частых — ближайший шаг в рабочие часы по Ташкенту
+  function autoNext(a) {
+    if (a.st === 'off') return '';
+    if (a.next) return fmtTime(a.next, true);
+    var k = a.tick; if (!k || !(k.every > 0)) return '';
+    var mm = function (s) { var q = String(s || '').split(':'); return (+q[0]) * 60 + (+q[1]); }, f = mm(k.from), t = mm(k.to);
+    var now = new Date(), tk = new Date(now.getTime() + (now.getTimezoneOffset() + 300) * 6e4), cur = tk.getHours() * 60 + tk.getMinutes();
+    var n = cur < f ? f : f + (Math.floor((cur - f) / k.every) + 1) * k.every, tom = n > t;
+    if (tom) n = f;
+    return (tom ? 'завтра, ' : '') + two(Math.floor(n / 60)) + ':' + two(n % 60);
+  }
+  function autoBtn(to, cls, txt, fn) { var x = el('button', cls, txt); x.type = 'button'; x.addEventListener('click', fn); to.appendChild(x); return x; }
+  // пунктир между соседними героями в ряду
+  function autoLink(c) {
+    if (!c || !c.isConnected) return;
+    var old = c.querySelector('.path'); if (old) old.remove();
+    var o = c.getBoundingClientRect(), H = [].slice.call(c.querySelectorAll('.hero'));
+    if (!H.length || !o.width) return;
+    var NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'svg'); g.setAttribute('class', 'path'); g.setAttribute('aria-hidden', 'true');
+    var P = H.map(function (e) { var r = e.getBoundingClientRect(); return [r.left - o.left + r.width / 2, r.top - o.top + 76]; });
+    P.forEach(function (p, i) {
+      var q = P[i + 1]; if (!q || Math.abs(q[1] - p[1]) > 4 || q[0] - p[0] < 130) return;
+      var l = document.createElementNS(NS, 'path'); l.setAttribute('d', 'M' + (p[0] + 58) + ' ' + p[1] + 'L' + (q[0] - 58) + ' ' + q[1]);
+      l.setAttribute('stroke', '#56609f'); l.setAttribute('stroke-dasharray', '4 6'); g.appendChild(l);
+    });
+    c.insertBefore(g, c.firstChild);
+  }
+  window.addEventListener('resize', function () { autoLink(document.querySelector('#pane .crew')); });
+  function renderAuto(b) {
+    var L = autoL(), sh = S.bot && S.bot.indexOf('a:') === 0 ? autoBy(S.bot.slice(2)) : null;
+    if (sh) AU.sel = sh.id;
+    if (!autoBy(AU.sel)) AU.sel = (L.filter(function (a) { return a.st === 'bad'; })[0] || L[0]).id;
+    var run = L.filter(function (a) { return a.st === 'on' || a.st === 'gap'; }).length, bad = L.filter(function (a) { return a.st === 'bad'; }).length;
+    pnHead('Автоматизации', 'Работают ' + run + ' из ' + L.length + (bad ? ' · с ошибкой ' + bad : ''), bad ? '#ff7a59' : '#7dd3c8');
+    $('pane').setAttribute('data-auto', '1');
+    b.appendChild(el('p', 'mute lead', 'Всё, что работает без тебя. Нажми на героя — увидишь, чем он занят, кто получает результат и сколько это стоит.'));
+    var wrap = el('div', 'auto' + (sh ? ' open' : '')), crew = el('div', 'crew'), p = el('aside', 'apanel');
+    L.forEach(function (a) {
+      var h = el('button', 'hero s-' + a.st); h.type = 'button'; h.setAttribute('aria-pressed', a.id === AU.sel ? 'true' : 'false');
+      h.appendChild(artOf({ id: a.id, art: a.art, name: a.nm, state: a.st === 'off' ? 'off' : 'on', progress: 100 }));
+      h.appendChild(el('b', null, a.nm)); h.appendChild(el('span', 'ast', AST[a.st] || a.st));
+      h.addEventListener('click', function () {
+        AU.more = false; AU.run = false; AU.sel = a.id;
+        if (window.matchMedia('(max-width:760px)').matches) { openSub({ bot: 'a:' + a.id }); return; }
+        [].forEach.call(crew.querySelectorAll('.hero'), function (q) { q.setAttribute('aria-pressed', q === h ? 'true' : 'false'); });
+        autoPanel(p, a); p.scrollTop = 0;
+      });
+      crew.appendChild(h);
+    });
+    autoPanel(p, autoBy(AU.sel));
+    wrap.appendChild(crew); wrap.appendChild(p); b.appendChild(wrap);
+    renderBots(b, L);
+    requestAnimationFrame(function () { autoLink(crew); });
+  }
+  function autoPanel(p, a) {
+    var redraw = function () { autoPanel(p, a); };
+    p.textContent = ''; p.className = 'apanel s-' + a.st;
+    var x = autoBtn(p, 'ax', '×', function () { back(1); }); x.setAttribute('aria-label', 'Закрыть');
+    p.appendChild(el('span', 'ast', AST[a.st] || a.st));
+    p.appendChild(el('h3', 'apn', a.nm));
+    if (a.does) p.appendChild(el('p', 'adoes', a.does));
+    if (a.err) p.appendChild(el('p', 'aerr', a.err));
+    var dl = el('dl', 'adl'), day = a.lastDay ? autoDay(a.lastDay) : a.lastAt ? fmtTime(a.lastAt) : '';
+    autoRow(dl, 'Когда', a.every || a.when);
+    if (day && a.st !== 'off') autoRow(dl, 'Последний раз', day + ' — ' + (a.lastTxt || 'нет данных'));
+    autoRow(dl, 'Что даёт', a.gives, a.who && a.who.length ? '' : 'warn');
+    autoRow(dl, 'Сколько стоит', a.pay);
+    p.appendChild(dl);
+    if (a.sc) autoScout(p, a, redraw);
+    if (a.fix && a.fix.length) {
+      p.appendChild(el('h4', null, 'Просьбы исправить'));
+      var fl = el('ul', 'afix');
+      a.fix.forEach(function (f) {
+        var li = el('li'); li.appendChild(el('b', f.st === 'готово' ? 'ok' : null, f.st)); li.appendChild(el('small', null, fmtTime(f.at, true)));
+        li.appendChild(el('span', null, f.t)); fl.appendChild(li);
+      });
+      p.appendChild(fl);
+    }
+    if (WR()) p.appendChild(sayBox('fix', 'auto:' + a.id, a.nm));
+    if (a.noStart) p.appendChild(el('p', 'anote', 'Включает только Руслан, отсюда нельзя.'));
+    if (D.botp && D.botp[a.id]) autoBtn(p, 'btn gold-ghost bp-open', 'Открыть панель бота', function () { openBot(a.id); });
+    var m = autoBtn(p, 'amore', AU.more ? 'Скрыть подробности' : 'Подробнее: связи и запуски', function () { AU.more = !AU.more; redraw(); });
+    m.setAttribute('aria-expanded', AU.more ? 'true' : 'false');
+    if (!AU.more) return;
+    var who = a.who && a.who.length, ch = el('ol', 'achain');
+    [['Откуда берёт', a.from], ['Что делает', a.work], ['Куда сохраняет', a.to], ['Кто получает', who ? a.who.join(', ') : 'Пока никто', who ? '' : 'none']].forEach(function (q) {
+      var li = el('li', q[2] || null); li.appendChild(el('small', null, q[0])); li.appendChild(el('b', null, q[1] || 'нет данных')); ch.appendChild(li);
+    });
+    p.appendChild(ch);
+    p.appendChild(el('h4', null, 'Последние запуски'));
+    if (a.hist && a.hist.length) {
+      var W = { o: 'отработал', n: 'запускался, работы не было', b: 'сбой' }, g = el('div', 'aruns'); g.setAttribute('role', 'list');
+      a.hist.forEach(function (r) { var i = el('i', r[1] === 'o' ? null : r[1]); i.setAttribute('role', 'listitem'); i.title = fmtTime(r[0]) + ': ' + (W[r[1]] || ''); i.setAttribute('aria-label', i.title); g.appendChild(i); });
+      p.appendChild(g);
+      p.appendChild(el('p', 'anote', 'Слева старые, справа новые. Серая точка: запускался, работы не было. Коралловая: сбой.'));
+    } else if (a.sc && a.sc.runs && a.sc.runs.length) {
+      var rl = el('ul', 'afix');
+      a.sc.runs.slice().reverse().forEach(function (r) {
+        var li = el('li'), bad = r.st === 'ошибка';
+        li.appendChild(el('b', bad ? 'bad' : 'ok', r.st)); li.appendChild(el('small', null, autoDay(r.d) + (r.vid ? ' · ' + r.vid : '')));
+        li.appendChild(el('span', null, [r.min != null ? r.min + ' мин' : '', r.usd || 'расход: нет данных', r.found != null ? 'найдено ' + r.found : ''].filter(Boolean).join(' · ') + (r.err ? '. ' + r.err : '')));
+        rl.appendChild(li);
+      });
+      p.appendChild(rl);
+    } else p.appendChild(el('p', 'anote', 'Нет данных.'));
+    if (a.histNote) p.appendChild(el('p', 'anote', a.histNote));
+    var d2 = el('dl', 'adl');
+    var nx = autoNext(a); if (nx) autoRow(d2, 'Следующий запуск', nx);
+    autoRow(d2, 'Где работает', a.where); autoRow(d2, 'Модель', a.model);
+    p.appendChild(d2);
+  }
+  // «Разведчик»: числа последнего запуска, список и просьба запустить. Сам пульт ничего не запускает
+  function autoScout(p, a, redraw) {
+    var sc = a.sc, ref = 'auto:' + a.id, g = el('div', 'ascn');
+    [['Найдено', sc.found], ['Сначала', sc.first], ['Проверить', sc.check], ['Слабо', sc.weak]].forEach(function (q) {
+      if (q[1] == null) return;
+      var c = el('div'); c.appendChild(el('b', null, String(q[1]))); c.appendChild(el('small', null, q[0])); g.appendChild(c);
+    });
+    if (g.children.length) p.appendChild(g);
+    var bp = Object.keys(sc.byProduct || {}).map(function (k) { return k + ' ' + sc.byProduct[k]; });
+    if (bp.length) p.appendChild(el('p', 'anote', '«Сначала» по продуктам: ' + bp.join(', ') + '.'));
+    if (sc.failed && sc.failed.length) {
+      p.appendChild(el('h4', null, 'Что не получилось'));
+      var ul = el('ul', 'afail'); sc.failed.forEach(function (t) { ul.appendChild(el('li', null, t)); }); p.appendChild(ul);
+    }
+    var bar = el('div', 'sayb');
+    if (sc.url) { var ln = el('a', 'btn teal-ghost small', 'Открыть список'); ln.href = sc.url; ln.target = '_blank'; ln.rel = 'noopener'; bar.appendChild(ln); }
+    if (WR() && !AU.run) autoBtn(bar, 'btn ghost small', 'Запустить', function () { AU.run = true; redraw(); });
+    if (bar.children.length) p.appendChild(bar);
+    if (WR() && AU.run) {
+      var c = el('div', 'aconf');
+      c.appendChild(el('p', null, 'Запуск платный. ' + (!sc.prev ? 'Сколько стоил прошлый: нет данных.' : (sc.runs || []).length && !sc.runs[sc.runs.length - 1].usd ? 'Расход последнего запуска: нет данных, предыдущий стоил ' + sc.prev + '.' : 'Прошлый стоил ' + sc.prev + '.') + ' Пульт сам ничего не запускает: просьба уйдёт Леону.'));
+      var cb = el('div', 'sayb');
+      autoBtn(cb, 'btn coral small', 'Отправить просьбу', function () { AU.run = false; sayAdd('fix', ref, a.nm, 'Просьба: запустить «' + a.nm + '».'); redraw(); });
+      autoBtn(cb, 'btn ghost small', 'Отмена', function () { AU.run = false; redraw(); });
+      c.appendChild(cb); p.appendChild(c);
+    }
+    if (OUT.some(function (o) { return o.m && o.ref === ref && /^Просьба: запустить/.test(o.t); })) p.appendChild(el('p', 'anote', 'Просьба отправлена. Запускает Леон, пульт сам ничего не запускает.'));
   }
   function renderBot(b, id) {
     var x = (D.bots || []).filter(function (q) { return q.id === id; })[0];
@@ -1619,8 +1831,65 @@
       info.appendChild(go);
     }
     wrap.appendChild(info);
+    if (V.owner && D.botp && D.botp[x.id]) { botPanel(b, D.botp[x.id]); wrap.className += ' under'; }
     b.appendChild(wrap);
     morph(art);
+  }
+  // ---------- Панель бота: счётчики, правила, каталог, расход. Переписок в пульте нет ----------
+  var BP = { per: null, sec: 'obzor' };
+  function botPanel(b, P) {
+    var per = BP.per || (P.per['7'].idle && !P.per['30'].idle ? '30' : '7'), R = P.per[per];
+    var box = el('section', 'bp');
+    var top = el('div', 'kp-top'), sw = el('div', 'kp-sw');
+    [['7', '7 дней'], ['30', '30 дней']].forEach(function (o) {
+      var bt = el('button', null, o[1]); bt.type = 'button'; bt.setAttribute('aria-pressed', String(o[0] === per));
+      bt.addEventListener('click', function () { BP.per = o[0]; renderPane(); });
+      sw.appendChild(bt);
+    });
+    top.appendChild(sw);
+    top.appendChild(el('span', 'kp-win', nb(pathDay(R.win[0]) + ' — ' + pathDay(R.win[1]) + (P.upd ? ', бот писал в журнал ' + fmtTime(P.upd, true) : ''))));
+    box.appendChild(top);
+    var stOld = P.stKind === 'on' && Date.now() - Date.parse(P.stAt) > 90 * 60e3;   // проверка старше полутора часов (пока бот работает, пульт обновляется раз в час): «работает» утверждать нельзя
+    var stl = el('p', 'bp-st' + (P.stBad ? ' bad' : P.stKind === 'on' && !stOld ? ' on' : '')); stl.appendChild(el('b', null, nb((stOld ? 'Работал в ' + fmtTime(P.stAt, true) : P.st) + '.'))); stl.appendChild(el('small', null, nb('Проверено ' + fmtTime(P.stAt, true))));
+    box.appendChild(stl);
+    box.appendChild(el('p', 'bp-mode' + (P.modeBad ? ' bad' : ''), nb(P.mode.charAt(0).toUpperCase() + P.mode.slice(1) + '.')));
+    var tl = el('div', 'bp-tiles');
+    R.tiles.forEach(function (t) {
+      var c = el('div', 'bp-tile'); c.appendChild(el('span', null, t[0]));
+      c.appendChild(el('b', t[1] == null ? 'nd' : null, t[1] == null ? 'нет данных' : t[1])); c.appendChild(el('small', null, nb(t[2])));
+      tl.appendChild(c);
+    });
+    box.appendChild(tl);
+    var tabs = el('div', 'bp-tabs'); tabs.setAttribute('role', 'tablist');
+    var cur = R.secs.filter(function (q) { return q.id === BP.sec; })[0] || R.secs[0];
+    R.secs.forEach(function (q) {
+      var bt = el('button', null, q.nm); bt.type = 'button'; bt.setAttribute('role', 'tab'); bt.setAttribute('aria-selected', String(q === cur));
+      if (q.fix && q.fix.some(function (f) { return f.st !== 'готово'; })) bt.appendChild(el('i'));
+      bt.addEventListener('click', function () { BP.sec = q.id; renderPane(); });
+      tabs.appendChild(bt);
+    });
+    box.appendChild(tabs);
+    var det = el('div', 'kp-det'), c = el('article', 'kp-card'), r = el('article', 'kp-card');
+    c.appendChild(el('h3', null, cur.nm)); c.appendChild(el('p', 'kp-lead', nb(cur.lead)));
+    if (cur.bars && cur.bars.length) {
+      var max = Math.max.apply(null, cur.bars.map(function (z) { return z[1]; })) || 1, bs = el('div', 'kp-bars');
+      c.appendChild(el('h4', null, cur.bt));
+      cur.bars.forEach(function (z) { var row = el('div', 'kp-bar'); row.appendChild(el('span', null, z[0])); row.appendChild(el('b', null, String(z[1].toFixed(2)).replace('.', ','))); var i = el('i'); css(i, { '--w': Math.round(z[1] / max * 100) + '%' }); row.appendChild(i); bs.appendChild(row); });
+      c.appendChild(bs);
+    }
+    if (WR()) c.appendChild(sayBox('fix', 'bot:' + P.id + '.' + cur.id, P.name + ': ' + cur.nm));
+    r.appendChild(el('h3', null, 'Цифры и настройки'));
+    var dl = el('dl', 'adl');
+    cur.rows.forEach(function (z) { var v = z[1]; autoRow(dl, z[0], /^\d{4}-\d\d-\d\dT/.test(v) ? fmtTime(v, true) : v, z[2] ? 'hot' : null); });
+    r.appendChild(dl);
+    if (cur.fix && cur.fix.length) {
+      r.appendChild(el('h4', null, 'Просьбы исправить'));
+      var fl = el('ul', 'afix');
+      cur.fix.forEach(function (f) { var li = el('li'); li.appendChild(el('b', f.st === 'готово' ? 'ok' : null, f.st)); li.appendChild(el('small', null, fmtTime(f.at, true))); li.appendChild(el('span', null, f.t)); fl.appendChild(li); });
+      r.appendChild(fl);
+    }
+    det.appendChild(c); det.appendChild(r); box.appendChild(det);
+    b.appendChild(box);
   }
 
   // ---------- HUD ----------
@@ -1633,6 +1902,8 @@
     $('qN').textContent = String(V.my.length);
     $('qBtn').classList.toggle('hot', V.my.length > 0);
     $('botBtn').hidden = !(D.bots && D.bots.length);
+    $('pathBtn').hidden = !pathD();
+    $('pathBtn').classList.toggle('bad', !!pathD() && D.path.per[pathPer(D.path)].nodes.some(function (n) { return n.st === 'break'; }));
     $('botBtn').classList.toggle('bad', (D.bots || []).some(function (x) { return x.group !== 'team' && botOn(x) && x.fail; }));
     var dash = D.dashUrl && /^https:\/\//.test(D.dashUrl) ? D.dashUrl : null;
     $('dashBtn').hidden = !dash; if (dash) $('dashBtn').href = dash;
@@ -1642,6 +1913,7 @@
   $('leon').addEventListener('click', function () { if (!S.dive && V.my && V.my.length) goStep(V.my[0].id); });
   $('qBtn').addEventListener('click', function () { openPane('quests'); });
   $('botBtn').addEventListener('click', function () { openPane('bots'); });
+  $('pathBtn').addEventListener('click', function () { openPane('path'); });
   $('lvl').addEventListener('click', function () { openPane('levels'); });
 
   function toast(t, dur) {
@@ -1742,7 +2014,7 @@
   setInterval(poll, POLL_MS);
 
   // Новая версия кода: открытая вкладка узнаёт о ней сама. Вход запомнен — перезагружаемся молча, нет — просим обновить.
-  var VER = 'f5c5e8477c', verTold = '';
+  var VER = '7b08b864fe', verTold = '';
   function vcheck() {
     if (VER.charAt(0) === '_' || document.hidden) return;
     var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
