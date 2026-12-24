@@ -869,6 +869,7 @@
   function outLabelKey() { return OUT.map(function (o) { return o.cid + outLabel(o); }).join('|'); }
   window.addEventListener('online', function () { if (D) flush(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && D) flush(); });
+  document.addEventListener('visibilitychange', function () { document.documentElement.classList.toggle('zz', document.hidden); });   // скрытая вкладка — искры стоят
   // ---------- «Ответить» и «Исправить»: слова для Леона вместе с тем, на что нажали ----------
   // Это сообщение, а не действие: сервер кладёт его в очередь, компьютер дописывает в записку Леону. Само ничего не запускается.
   var SAYS = [], DRAFT = {};
@@ -1607,19 +1608,46 @@
     [['ok', 'данные есть'], ['break', 'обрыв'], ['none', 'нет данных']].forEach(function (x) { var s = el('span', 's-' + x[0]); s.appendChild(el('i')); s.appendChild(document.createTextNode(x[1])); lg.appendChild(s); });
     top.appendChild(lg); b.appendChild(top);
     if (P.adsIdle) b.appendChild(el('p', 'kp-idle', 'Реклама сейчас не идёт' + (P.last ? '. Последний расход: ' + pathDay(P.last) : '') + '.' + (per.idle && pk === '7' && !P.per['30'].idle ? ' За 30 дней данные есть: переключи период.' : '')));
-    var flow = el('div', 'kp-flow'), det = el('div', 'kp-det');
+    // шаги — звёзды на одной траектории; искры по отрезку показывают только «идёт / стоит / обрыв», не число людей
+    var flow = el('div', 'kp-flow'), cam = el('div', 'kp-cam'), det = el('div', 'kp-det'), segs = [], nodes = [];
+    var was = load('nebo.kpbrk') || {}, old = was[pk] || [], lit = reduced() ? [] : N.filter(function (n) { return n.st === 'ok' && old.indexOf(n.id) >= 0; }).map(function (n) { return n.id; });
+    was[pk] = brk.map(function (n) { return n.id; }); store('nebo.kpbrk', was);   // обрыв закрыт с прошлого раза — отрезок один раз зажигается
     N.forEach(function (n, i) {
-      var a = el('button', 'kp-node s-' + n.st + (N[i + 1] && N[i + 1].st === 'none' ? ' s-pre' : '')); a.type = 'button'; a.setAttribute('aria-pressed', n.id === PT.sel ? 'true' : 'false');
-      a.appendChild(el('i', 'kstar')); var seg = el('span', 'kseg'); if (n.drop) seg.appendChild(el('span', 'kdrop', '−' + pathNum(n.drop))); a.appendChild(seg);
+      var q = N[i + 1]; if (!q) return;
+      var kind = q.st === 'none' || n.st === 'none' ? 'none' : n.st === 'break' ? 'break' : (i === 0 && P.adsIdle) || !(n.num > 0 && q.num > 0) ? 'still' : 'live';
+      var s = el('span', 'kp-seg g-' + kind + (lit.indexOf(n.id) >= 0 ? ' lit' : '')); s.setAttribute('aria-hidden', 'true'); s.appendChild(el('i', 'kl'));
+      if (kind === 'break') s.appendChild(el('i', 'kl2'));
+      if (kind === 'live' || kind === 'break') for (var j = 0; j < 3; j++) css(s.appendChild(el('i', 'ksp')), { '--dl': ms(-j * 900) });
+      if (n.drop) s.appendChild(el('span', 'kdrop')).appendChild(el('b', null, '−' + pathNum(n.drop)));
+      segs.push(s); cam.appendChild(s);
+    });
+    N.forEach(function (n, i) {
+      var a = el('button', 'kp-node s-' + n.st + (i === 0 && P.adsIdle ? ' s-dim' : '') + (lit.indexOf(n.id) >= 0 ? ' lit' : '')); a.type = 'button'; a.setAttribute('aria-pressed', n.id === PT.sel ? 'true' : 'false');
+      a.appendChild(el('i', 'kstar'));
       var box = el('span', 'kbox'); box.appendChild(el('span', 'knm', n.nm));
       box.appendChild(el('b', 'knum', n.num == null ? 'нет данных' : pathNum(n.num))); box.appendChild(el('small', null, n.un)); a.appendChild(box);
       a.addEventListener('click', function () {
-        PT.sel = n.id; [].forEach.call(flow.children, function (q) { q.setAttribute('aria-pressed', q === a ? 'true' : 'false'); });
-        pathDetail(det, n); if (window.matchMedia('(max-width:760px)').matches) det.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+        PT.sel = n.id; nodes.forEach(function (q) { q.setAttribute('aria-pressed', q === a ? 'true' : 'false'); });
+        pathDetail(det, n); geo();
+        if (window.matchMedia('(max-width:760px)').matches) det.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
       });
-      flow.appendChild(a);
+      nodes.push(a); cam.appendChild(a);
     });
-    b.appendChild(flow); pathDetail(det, by(PT.sel)); b.appendChild(det);
+    // отрезки тянутся от звезды к звезде по месту на экране; камера подъезжает к выбранной звезде
+    function geo() {
+      if (!cam.offsetWidth) return;
+      var pt = nodes.map(function (a) { var s = a.firstChild; return [a.offsetLeft + s.offsetLeft + s.offsetWidth / 2, a.offsetTop + s.offsetTop + s.offsetHeight / 2]; });
+      segs.forEach(function (s, i) {
+        var p = pt[i], q = pt[i + 1], dx = q[0] - p[0], dy = q[1] - p[1], L = Math.sqrt(dx * dx + dy * dy), r = 15;
+        css(s, { left: (p[0] + dx / L * r).toFixed(1) + 'px', top: (p[1] + dy / L * r).toFixed(1) + 'px', width: Math.max(0, L - 2 * r).toFixed(1) + 'px', '--a': (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(2) + 'deg' });
+      });
+      var k = nodes.map(function (a) { return a.getAttribute('aria-pressed') === 'true'; }).indexOf(true), wide = !window.matchMedia('(max-width:760px)').matches, z = wide && !reduced() ? 1.06 : 1;
+      if (k >= 0 && z > 1) { var cx = pt[k][0], xl = nodes[0].offsetLeft, xr = nodes[5].offsetLeft + nodes[5].offsetWidth, W = cam.offsetWidth; z = Math.max(1, Math.min(z, cx > xl ? cx / (cx - xl) : z, xr > cx ? (W - cx) / (xr - cx) : z)); }   // приближение не выводит крайние шаги за край сцены
+      css(cam, { transform: k < 0 || z === 1 ? 'none' : 'translate(' + (-(z - 1) * pt[k][0]).toFixed(1) + 'px,' + (-(z - 1) * pt[k][1]).toFixed(1) + 'px) scale(' + z + ')' });
+      if (k >= 0) { var nx = flow.offsetLeft - det.offsetLeft + cam.offsetLeft + pt[k][0], c1 = det.firstChild; css(det, { '--nx': nx.toFixed(0) + 'px', '--nc': c1 && nx < c1.offsetWidth && /s-break/.test(c1.className) ? '#7a3a26' : 'var(--edge)' }); }
+    }
+    flow.appendChild(cam); b.appendChild(flow); pathDetail(det, by(PT.sel)); b.appendChild(det);
+    if (window.ResizeObserver) new ResizeObserver(function () { geo(); }).observe(cam); else requestAnimationFrame(geo);
   }
   function pathDetail(det, n) {
     det.textContent = '';
@@ -1634,9 +1662,15 @@
     }
     if (WR()) c.appendChild(sayBox('fix', 'auto:path-' + n.id, 'Путь клиента ' + D.path.dir + ': ' + n.nm));
     r.appendChild(el('h3', null, 'Что на этом шаге'));
-    var dl = el('dl', 'adl');
-    n.rows.forEach(function (x) { var v = x[1]; autoRow(dl, x[0], /^\d{4}-\d\d-\d\dT/.test(v) ? fmtTime(v) : pathNum(v), x[2] ? 'hot' : null); });
+    // сразу три главные строки (тревожные — всегда среди них), остальные под «Ещё цифры»
+    var dl = el('dl', 'adl'), dl2 = el('dl', 'adl'), top = n.rows.filter(function (x) { return x[2]; }).slice(0, 3);
+    n.rows.forEach(function (x) { if (top.length < 3 && top.indexOf(x) < 0) top.push(x); });
+    n.rows.forEach(function (x) { var v = x[1]; autoRow(n.rows.length <= 4 || top.indexOf(x) >= 0 ? dl : dl2, x[0], /^\d{4}-\d\d-\d\dT/.test(v) ? fmtTime(v) : pathNum(v), x[2] ? 'hot' : null); });
     r.appendChild(dl);
+    if (dl2.children.length) {
+      var mo = el('details', 'kp-more'); mo.open = !!PT.more; mo.appendChild(el('summary', null, 'Ещё цифры')); mo.appendChild(dl2);
+      mo.addEventListener('toggle', function () { PT.more = mo.open; }); r.appendChild(mo);
+    }
     if (n.fix && n.fix.length) {
       r.appendChild(el('h4', null, 'Просьбы исправить'));
       var fl = el('ul', 'afix');
@@ -1798,8 +1832,9 @@
     var t = botTag(x);
     pnHead(x.group === 'team' ? 'Отдел' : 'Работает само', x.name, '#7dd3c8');
     var wrap = el('div', 'botin');
-    var art = el('div', 'botart'); art.appendChild(artOf(x, true));
-    wrap.appendChild(art);
+    var pan = V.owner && D.botp && D.botp[x.id];
+    var art = el('div', 'botart'); art.appendChild(artOf(pan ? Object.assign({}, x, { state: 'on', progress: 100 }) : x, true));
+    if (!pan) wrap.appendChild(art);
     var info = el('div', 'botinfo');
     var ch = botRan(x), md = botModel(x), bg = x.goal && V.goals.filter(function (g) { return g.id === x.goal; })[0];
     info.appendChild(el('span', 'tag ' + t[1], t[0] + (ch ? ' · ' + ch : '')));
@@ -1831,13 +1866,15 @@
       info.appendChild(go);
     }
     wrap.appendChild(info);
-    if (V.owner && D.botp && D.botp[x.id]) { botPanel(b, D.botp[x.id]); wrap.className += ' under'; }
+    if (pan) { botPanel(b, pan, art); wrap.className += ' under'; }
     b.appendChild(wrap);
     morph(art);
   }
   // ---------- Панель бота: счётчики, правила, каталог, расход. Переписок в пульте нет ----------
-  var BP = { per: null, sec: 'obzor' };
-  function botPanel(b, P) {
+  var BP = { per: null, sec: 'obzor', more: false, why: false };
+  var BPY = [[58, 16], [26, 34], [66, 12], [34, 30]];
+  function bpInt(v) { return v == null ? null : parseInt(String(v).split('(')[0].replace(/\D/g, ''), 10) || 0; }
+  function botPanel(b, P, art) {
     var per = BP.per || (P.per['7'].idle && !P.per['30'].idle ? '30' : '7'), R = P.per[per];
     var box = el('section', 'bp');
     var top = el('div', 'kp-top'), sw = el('div', 'kp-sw');
@@ -1849,10 +1886,24 @@
     top.appendChild(sw);
     top.appendChild(el('span', 'kp-win', nb(pathDay(R.win[0]) + ' — ' + pathDay(R.win[1]) + (P.upd ? ', бот писал в журнал ' + fmtTime(P.upd, true) : ''))));
     box.appendChild(top);
+    var cur = R.secs.filter(function (q) { return q.id === BP.sec; })[0] || R.secs[0];
     var stOld = P.stKind === 'on' && Date.now() - Date.parse(P.stAt) > 90 * 60e3;   // проверка старше полутора часов (пока бот работает, пульт обновляется раз в час): «работает» утверждать нельзя
+    // персонаж: спит — выключен, дышит и светится — работает, тревожный свет — сейчас не работает или режим плохой
+    var W7 = P.per['7'].secs, why = [];
+    W7.forEach(function (q) { if (q.id === 'obzor' || q.id === 'rashod') q.rows.forEach(function (z) { if (z[2] && bpInt(z[1]) > 0) why.push(z[0].charAt(0).toLowerCase() + z[0].slice(1) + ' — ' + z[1]); }); });
+    var hk = P.stBad || P.stKind === 'bad' || P.modeBad ? 'bad' : P.stKind === 'off' ? 'off' : stOld ? 'old' : 'on';   // свет — только про «сейчас»; сбои и потолок за 7 дней идут строкой
+    var hero = el('div', 'bp-hero s-' + hk + (cur.id === 'obzor' ? '' : ' sm')), htx = el('div', 'bp-htx');
+    if (art) {
+      var sv = art.querySelector('.bart');
+      if (sv && hk !== 'on') { sv.classList.remove('ba-on'); sv.classList.add(hk === 'off' ? 'ba-zz' : 'ba-al'); }
+      if (hk === 'off') for (var zi = 0; zi < 3; zi++) css(art.appendChild(el('i', 'bz')), { '--dl': ms(zi * 1300) });
+      hero.appendChild(art);
+    }
     var stl = el('p', 'bp-st' + (P.stBad ? ' bad' : P.stKind === 'on' && !stOld ? ' on' : '')); stl.appendChild(el('b', null, nb((stOld ? 'Работал в ' + fmtTime(P.stAt, true) : P.st) + '.'))); stl.appendChild(el('small', null, nb('Проверено ' + fmtTime(P.stAt, true))));
-    box.appendChild(stl);
-    box.appendChild(el('p', 'bp-mode' + (P.modeBad ? ' bad' : ''), nb(P.mode.charAt(0).toUpperCase() + P.mode.slice(1) + '.')));
+    htx.appendChild(stl);
+    if (why.length) htx.appendChild(el('p', 'bp-why', nb('За 7 дней: ' + why.join('; ') + '.')));
+    htx.appendChild(el('p', 'bp-mode' + (P.modeBad ? ' bad' : ''), nb(P.mode.charAt(0).toUpperCase() + P.mode.slice(1) + '.')));
+    hero.appendChild(htx); box.appendChild(hero);
     var tl = el('div', 'bp-tiles');
     R.tiles.forEach(function (t) {
       var c = el('div', 'bp-tile'); c.appendChild(el('span', null, t[0]));
@@ -1861,7 +1912,6 @@
     });
     box.appendChild(tl);
     var tabs = el('div', 'bp-tabs'); tabs.setAttribute('role', 'tablist');
-    var cur = R.secs.filter(function (q) { return q.id === BP.sec; })[0] || R.secs[0];
     R.secs.forEach(function (q) {
       var bt = el('button', null, q.nm); bt.type = 'button'; bt.setAttribute('role', 'tab'); bt.setAttribute('aria-selected', String(q === cur));
       if (q.fix && q.fix.some(function (f) { return f.st !== 'готово'; })) bt.appendChild(el('i'));
@@ -1869,19 +1919,67 @@
       tabs.appendChild(bt);
     });
     box.appendChild(tabs);
+    var rows = cur.rows, say = WR() ? sayBox('fix', 'bot:' + P.id + '.' + cur.id, P.name + ': ' + cur.nm) : null;
     var det = el('div', 'kp-det'), c = el('article', 'kp-card'), r = el('article', 'kp-card');
     c.appendChild(el('h3', null, cur.nm)); c.appendChild(el('p', 'kp-lead', nb(cur.lead)));
+    if (cur.id === 'dialogi') {
+      // путь разговора — траектория; искры показывают только «идёт / стоит / нет данных», не число людей
+      var bad = rows.filter(function (z) { return /^Плохой ответ: /.test(z[0]); }), st4 = rows.slice(0, 4);
+      rows = rows.slice(4).filter(function (z) { return bad.indexOf(z) < 0; });
+      var flow = el('div', 'kp-flow bp-flow'), cam = el('div', 'kp-cam'), segs = [], nodes = [];
+      st4.forEach(function (z, i) {
+        var q = st4[i + 1]; if (!q) return;
+        var kind = z[1] == null || q[1] == null ? 'none' : bpInt(z[1]) > 0 && bpInt(q[1]) > 0 ? 'live' : 'still';
+        var s = el('span', 'kp-seg g-' + kind); s.setAttribute('aria-hidden', 'true'); s.appendChild(el('i', 'kl'));
+        if (kind === 'live') for (var j = 0; j < 3; j++) css(s.appendChild(el('i', 'ksp')), { '--dl': ms(-j * 900) });
+        segs.push(s); cam.appendChild(s);
+      });
+      st4.forEach(function (z, i) {
+        var v = z[1] == null ? null : String(z[1]), m = v && /^(.*?)\s*\((.*)\)$/.exec(v);
+        var a = el('div', 'kp-node s-' + (v == null ? 'none' : 'ok')); css(a, { '--y': BPY[i][0] + 'px', '--x': BPY[i][1] + 'px' });
+        a.appendChild(el('i', 'kstar'));
+        var kb = el('span', 'kbox'); kb.appendChild(el('span', 'knm', z[0]));
+        kb.appendChild(el('b', 'knum', v == null ? 'нет данных' : m ? m[1] : v)); kb.appendChild(el('small', null, nb(v == null ? '' : m ? m[2] + ' от написавших' : i ? '' : 'разговоров'))); a.appendChild(kb);
+        nodes.push(a); cam.appendChild(a);
+      });
+      var geo = function () {
+        if (!cam.offsetWidth) return;
+        var pt = nodes.map(function (a) { var s = a.firstChild; return [a.offsetLeft + s.offsetLeft + s.offsetWidth / 2, a.offsetTop + s.offsetTop + s.offsetHeight / 2]; });
+        segs.forEach(function (s, i) {
+          var p = pt[i], q = pt[i + 1], dx = q[0] - p[0], dy = q[1] - p[1], L = Math.sqrt(dx * dx + dy * dy), rr = 15;
+          css(s, { left: (p[0] + dx / L * rr).toFixed(1) + 'px', top: (p[1] + dy / L * rr).toFixed(1) + 'px', width: Math.max(0, L - 2 * rr).toFixed(1) + 'px', '--a': (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(2) + 'deg' });
+        });
+      };
+      flow.appendChild(cam); box.appendChild(flow);
+      if (window.ResizeObserver) new ResizeObserver(function () { geo(); }).observe(cam); else requestAnimationFrame(geo);
+      // плохие ответы — одной плашкой: число, «Исправить», причины под раскрытием
+      var have = bad.filter(function (z) { return z[1] != null; }), sum = have.reduce(function (t, z) { return t + bpInt(z[1]); }, 0);
+      var pl = el('div', 'bp-badp' + (sum ? ' hot' : '')), ph = el('p', 'bp-badh');
+      ph.appendChild(el('span', null, 'Плохие ответы')); ph.appendChild(el('b', have.length ? null : 'nd', have.length ? String(sum) : 'нет данных'));
+      pl.appendChild(ph);
+      if (say) { pl.appendChild(say); say = null; }
+      var wd = el('details', 'kp-more'), wl = el('dl', 'adl'); wd.open = !!BP.why; wd.appendChild(el('summary', null, 'По причинам'));
+      bad.forEach(function (z) { var k = z[0].replace(/^Плохой ответ: /, ''); autoRow(wl, k.charAt(0).toUpperCase() + k.slice(1), z[1], z[2] ? 'hot' : null); });
+      wd.appendChild(wl); wd.addEventListener('toggle', function () { BP.why = wd.open; }); pl.appendChild(wd);
+      c.appendChild(pl);
+    }
     if (cur.bars && cur.bars.length) {
       var max = Math.max.apply(null, cur.bars.map(function (z) { return z[1]; })) || 1, bs = el('div', 'kp-bars');
       c.appendChild(el('h4', null, cur.bt));
       cur.bars.forEach(function (z) { var row = el('div', 'kp-bar'); row.appendChild(el('span', null, z[0])); row.appendChild(el('b', null, String(z[1].toFixed(2)).replace('.', ','))); var i = el('i'); css(i, { '--w': Math.round(z[1] / max * 100) + '%' }); row.appendChild(i); bs.appendChild(row); });
       c.appendChild(bs);
     }
-    if (WR()) c.appendChild(sayBox('fix', 'bot:' + P.id + '.' + cur.id, P.name + ': ' + cur.nm));
+    if (say) c.appendChild(say);
     r.appendChild(el('h3', null, 'Цифры и настройки'));
-    var dl = el('dl', 'adl');
-    cur.rows.forEach(function (z) { var v = z[1]; autoRow(dl, z[0], /^\d{4}-\d\d-\d\dT/.test(v) ? fmtTime(v, true) : v, z[2] ? 'hot' : null); });
+    // сразу не больше пяти строк (тревожные — всегда среди них), остальные под «Ещё цифры»
+    var dl = el('dl', 'adl'), dl2 = el('dl', 'adl'), first = rows.filter(function (z) { return z[2]; }).slice(0, 4);
+    rows.forEach(function (z) { if (first.length < 4 && first.indexOf(z) < 0) first.push(z); });
+    rows.forEach(function (z) { var v = z[1]; autoRow(rows.length <= 5 || first.indexOf(z) >= 0 ? dl : dl2, z[0], /^\d{4}-\d\d-\d\dT/.test(v) ? fmtTime(v, true) : v, z[2] ? 'hot' : null); });
     r.appendChild(dl);
+    if (dl2.children.length) {
+      var mo = el('details', 'kp-more'); mo.open = !!BP.more; mo.appendChild(el('summary', null, 'Ещё цифры')); mo.appendChild(dl2);
+      mo.addEventListener('toggle', function () { BP.more = mo.open; }); r.appendChild(mo);
+    }
     if (cur.fix && cur.fix.length) {
       r.appendChild(el('h4', null, 'Просьбы исправить'));
       var fl = el('ul', 'afix');
@@ -2014,7 +2112,7 @@
   setInterval(poll, POLL_MS);
 
   // Новая версия кода: открытая вкладка узнаёт о ней сама. Вход запомнен — перезагружаемся молча, нет — просим обновить.
-  var VER = '7b08b864fe', verTold = '';
+  var VER = '0d494880db', verTold = '';
   function vcheck() {
     if (VER.charAt(0) === '_' || document.hidden) return;
     var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
