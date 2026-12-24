@@ -148,7 +148,7 @@
     live.forEach(function (x) { work = work.concat(x.steps); });
     goals.forEach(function (x) { x.steps.forEach(function (p) { all[p.id] = p; gOf[p.id] = x; }); });
     // локальные отметки «Готово» (только на этом устройстве) — пока Леон не подтвердил
-    var pk = 'nebo.pend.' + D.role, pend = load(pk) || {};
+    var pk = 'nebo.pend.' + D.role, pend = WR() ? {} : load(pk) || {};
     Object.keys(pend).forEach(function (id) {
       var p = all[id];
       if (!p || p.state === 'done' || p.state === 'review') delete pend[id];
@@ -156,7 +156,7 @@
     });
     store(pk, pend);
     // локальные отметки подзадач: живут, пока Леон не поставил done в данных
-    var sk = 'nebo.subs.' + D.role, sm = load(sk) || {};
+    var sk = 'nebo.subs.' + D.role, sm = WR() ? {} : load(sk) || {};
     Object.keys(sm).forEach(function (id) {
       var p = all[id], m = sm[id] || {};
       Object.keys(m).forEach(function (q) {
@@ -166,6 +166,7 @@
       if (!Object.keys(m).length) delete sm[id];
     });
     store(sk, sm);
+    ALLS = all; overlay();
     var lit = steps.filter(function (p) { return p.state === 'done'; }).length;
     var now = steps.filter(function (p) { return p.state === 'now'; })[0] || null;
     var seenKey = 'nebo.seen.' + D.role;
@@ -731,10 +732,11 @@
     return r;
   }
   // ---------- подзадачи шага: чек-лист; на своих шагах Руслан отмечает касанием (только на устройстве) ----------
-  function canTick(p, x) { return (V.owner || !!p.tick) && isLive(p) && p.state !== 'done' && !x.done; }
+  function canTick(p, x) { return (V.owner || !!p.tick) && isLive(p) && p.state !== 'done' && (WR() || !x.done); }
   function subsBox(p) {
     var L = p.subs || [];
     if (!L.length) return null;
+    if (WR()) return subsBoxW(p, L);
     var n = L.filter(function (x) { return x.done; }).length, m = L.filter(function (x) { return !x.done && x.mine; }).length;
     var box = el('div', 'subs'); box.setAttribute('data-step', p.id);
     var h = el('div', 'subh');
@@ -785,7 +787,10 @@
     if (x.mine) { delete x.mine; delete m[x.id]; } else { x.mine = 1; m[x.id] = Date.now(); }
     if (Object.keys(m).length) sm[p.id] = m; else delete sm[p.id];
     store(sk, sm);
-    // перерисовать этот чек-лист везде, где он сейчас на экране, без прыжка прокрутки
+    redrawSubs(p);
+  }
+  // перерисовать этот чек-лист везде, где он сейчас на экране, без прыжка прокрутки
+  function redrawSubs(p) {
     document.querySelectorAll('.subs[data-step="' + p.id + '"]').forEach(function (old) {
       var keep = old.contains(document.activeElement) ? [].indexOf.call(old.querySelectorAll('.subr'), document.activeElement) : -1;
       var nw = subsBox(p); old.parentNode.replaceChild(nw, old);
@@ -796,10 +801,188 @@
   $('shClose').addEventListener('click', exitDive);
   $('shBack').addEventListener('click', up);
 
+  // ---------- отметки уходят сразу (пульт v2): устройство → сервер → компьютер → пульт ----------
+  // Каждая отметка — запись в «исходящих» этого устройства со своим номером (cid): повтор с тем же номером сервер не задваивает.
+  // Состояния: new — отправляется; err — сеть не пустила, повторим сами; sent — на сервере, ждёт компьютер; ok — записано; no — отклонено.
+  var OUT = [], OUT_ROLE = '', ALLS = {}, PASS = null, SEEN = '', flushBusy = 0, watchT = 0, lastTap = ['', 0];
+  function WR() {   // сервер отметок — только Google; на своей машине (проверка) — только свой же адрес
+    if (!D || !D.api || !D.w) return false;
+    return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(D.api) || (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && D.api === location.origin + '/exec');
+  }
+  function outSave() { store('nebo.out.' + D.role, OUT); }
+  function outLoad() {
+    OUT_ROLE = D.role; PASS = null;
+    OUT = (load('nebo.out.' + D.role) || []).filter(function (o) { return o && o.cid && Date.now() - o.ts < 3 * 864e5; });
+    try { localStorage.removeItem('nebo.pend.' + D.role); localStorage.removeItem('nebo.subs.' + D.role); } catch (e) {}
+    setTimeout(flush, 0);
+  }
+  function newCid() { var a = new Uint8Array(12); crypto.getRandomValues(a); return [].map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function subOn(x) { return x.out && x.out.st !== 'no' ? x.out.on : !!x.done; }
+  // исходящие → на шаги и подзадачи: что показывать, пока данные пульта не обновились
+  function overlay() {
+    Object.keys(ALLS).forEach(function (id) { var p = ALLS[id]; delete p.out; (p.subs || []).forEach(function (x) { delete x.out; if (WR()) delete x.mine; }); });
+    if (!WR()) return;
+    if (OUT_ROLE !== D.role) outLoad();
+    var n = OUT.length;
+    OUT = OUT.filter(function (o) {
+      var p = ALLS[o.s], x = o.q ? p && (p.subs || []).filter(function (y) { return y.id === o.q; })[0] : null;
+      if (!p || (o.q && !x)) return o.st === 'new' || o.st === 'err' || o.st === 'sent';
+      var seen = o.q ? !!x.done === o.on : o.on ? (p.state === 'review' || p.state === 'done') : p.state !== 'review';
+      if (o.st === 'ok' && (seen || Date.now() - (o.okAt || 0) > 15 * 60e3)) return false;
+      (x || p).out = o;      // поздняя отметка перекрывает раннюю
+      return true;
+    });
+    Object.keys(ALLS).forEach(function (id) {
+      var p = ALLS[id], o = p.out;
+      if (o && o.st !== 'no' && o.on && p.state !== 'review' && p.state !== 'done') p.mine = 1;
+      (p.subs || []).forEach(function (x) { if (!x.done && subOn(x)) x.mine = 1; });
+    });
+    if (OUT.length !== n) outSave();
+  }
+  function outLabel(o) {
+    if (o.st === 'new') return 'отправляется…';
+    if (o.st === 'err') return 'не отправлено · повторить';
+    if (o.st === 'no') return 'не записано: ' + (o.why || 'отметка не принята');
+    if (o.st === 'ok') return 'дошло';
+    var u = new Date(), m = ((u.getUTCHours() + 5) % 24) * 60 + u.getUTCMinutes();   // компьютер забирает отметки с 08:00 до 23:30 по Ташкенту
+    if (m < 8 * 60 || m >= 23 * 60 + 30) return 'дойдёт утром, после\u00a008:00';
+    var t = Date.parse(SEEN);
+    return !isNaN(t) && Date.now() - t < 6 * 60e3 ? 'отправлено, записывается' : 'ждёт компьютер';
+  }
+  function outShow(o) { overlay(); var p = ALLS[o.s]; if (!p) return; if (o.q) redrawSubs(p); else relayout(); }
+  function outAdd(p, x, on) {
+    var g = V.gOf[p.id].id, k = g + '/' + p.id + '/' + (x ? x.id : '');
+    OUT = OUT.filter(function (o) { return !(o.k === k && (o.st === 'no' || o.st === 'ok')); });
+    var o = { cid: newCid(), k: k, g: g, s: p.id, q: x ? x.id : '', on: on, t: String(x ? x.t : p.title).slice(0, 80), ts: Date.now(), st: 'new' };
+    OUT.push(o); outSave(); outShow(o); flush();
+  }
+  function outDrop(o) { OUT = OUT.filter(function (y) { return y !== o; }); outSave(); outShow(o); }
+  function outRetry(o) { o.st = 'new'; outSave(); outShow(o); flush(); }
+  function tickW(p, x) {
+    var o = x.out, k = p.id + '/' + x.id, t = Date.now();
+    if (lastTap[0] === k && t - lastTap[1] < 600) return;      // двойное касание — одна отметка
+    lastTap = [k, t];
+    if (o && o.st === 'err') return outRetry(o);
+    if (o && o.st === 'no') return outDrop(o);
+    outAdd(p, x, !subOn(x));
+  }
+  function post(body, done) {
+    var ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 30000);
+    fetch(D.api, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                   credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'follow', signal: ctl ? ctl.signal : undefined })
+      .then(function (x) { return x.ok ? x.json() : null; })
+      .then(function (r) { clearTimeout(tm); done(r && typeof r === 'object' ? r : null); })
+      .catch(function () { clearTimeout(tm); done(null); });
+  }
+  // пропуск на запись: на 7 дней, по второму значению из пароля (оно лежит только в расшифрованных данных роли)
+  function pass(cb) {
+    var pk = 'nebo.pass.' + D.role;
+    PASS = PASS || load(pk);
+    if (PASS && PASS.token && PASS.exp - Date.now() > 60e3) return cb(PASS.token);
+    post({ api: 'pult_login', w: D.w }, function (r) {
+      if (r && r.ok && r.token) { PASS = { token: r.token, exp: r.exp }; store(pk, PASS); cb(PASS.token); }
+      else cb(null, r ? (r.error === 'pause' ? 'сервер на паузе, повторите через 15 минут' : 'нет доступа на запись') : '');
+    });
+  }
+  // отправка строго по очереди: пока первая не ушла, следующие ждут — порядок отметок не путается
+  function flush() {
+    if (flushBusy || !WR()) return;
+    var o = OUT.filter(function (y) { return y.st === 'new' || y.st === 'err'; })[0];
+    if (!o) return watch();
+    flushBusy = 1;
+    var fin = function (st, why) {
+      o.st = st; o.why = why || ''; if (st === 'ok') o.okAt = Date.now();
+      flushBusy = 0; outSave(); outShow(o);
+      if (st === 'err') watch(); else flush();
+    };
+    pass(function (tok, why) {
+      if (!tok) return fin(why ? 'no' : 'err', why);
+      post({ api: 'pult_mark', token: tok, op: { cid: o.cid, g: o.g, s: o.s, q: o.q, on: o.on, t: o.t } }, function (r) {
+        if (!r) return fin('err');
+        if (r.ok) return fin(r.st === 'ok' ? 'ok' : r.st === 'no' ? 'no' : 'sent');
+        if (r.error === 'login' && !o.re) { o.re = 1; PASS = null; store('nebo.pass.' + D.role, null); flushBusy = 0; return flush(); }
+        fin('no', { role: 'это не ваш шаг', full: 'очередь переполнена, повторите позже', login: 'нет доступа на запись' }[r.error] || 'отметка не принята');
+      });
+    });
+  }
+  // пока есть отметки в пути — спрашиваем сервер, что с ними; упавшие по сети повторяем сами
+  function watch() {
+    clearTimeout(watchT);
+    if (!WR() || !OUT.some(function (o) { return o.st === 'sent' || o.st === 'err'; })) return;
+    watchT = setTimeout(function () {
+      if (OUT.some(function (o) { return o.st === 'err'; })) return flush();
+      var sent = OUT.filter(function (o) { return o.st === 'sent'; });
+      if (document.hidden || !sent.length) return watch();
+      pass(function (tok) {
+        if (!tok) return watch();
+        post({ api: 'pult_state', token: tok, cids: sent.map(function (o) { return o.cid; }) }, function (r) {
+          if (r && r.ok) {
+            var okN = 0, was = outLabelKey();
+            SEEN = r.seen || '';
+            sent.forEach(function (o) {
+              var it = r.items && r.items[o.cid];
+              if (!it) { if (Date.now() - o.ts > 5 * 60e3) { o.st = 'new'; } return; }   // сервер отметку не знает — отправим ещё раз тем же номером
+              if (it.st === 'ok') { o.st = 'ok'; o.okAt = Date.now(); okN++; }
+              else if (it.st === 'no') { o.st = 'no'; o.why = it.why || ''; }
+            });
+            outSave();
+            if (was !== outLabelKey()) { overlay(); var steps = {}; sent.forEach(function (o) { steps[o.s] = o.q ? (steps[o.s] || 1) : 2; }); if (Object.keys(steps).some(function (k) { return steps[k] === 2; })) relayout(); else Object.keys(steps).forEach(function (k) { if (ALLS[k]) redrawSubs(ALLS[k]); }); }
+            if (okN) poll();
+          } else if (r && r.error === 'login') { PASS = null; store('nebo.pass.' + D.role, null); }
+          if (OUT.some(function (o) { return o.st === 'new'; })) flush(); else watch();
+        });
+      });
+    }, 15000);
+  }
+  function outLabelKey() { return OUT.map(function (o) { return o.cid + outLabel(o); }).join('|'); }
+  window.addEventListener('online', function () { if (D) flush(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && D) flush(); });
+  function subsBoxW(p, L) {
+    var n = L.filter(subOn).length;
+    var box = el('div', 'subs'); box.setAttribute('data-step', p.id);
+    var h = el('div', 'subh');
+    h.appendChild(el('b', null, 'Подзадачи · ' + n + ' из ' + L.length));
+    box.appendChild(h);
+    var ul = el('ul');
+    L.forEach(function (x) {
+      var o = x.out, on = subOn(x), tick = canTick(p, x), li = el('li');
+      var r = el(tick ? 'button' : 'div', 'subr' + (on ? (o && o.st !== 'ok' ? ' mine' : ' done') : ''));
+      if (tick) { r.type = 'button'; r.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      r.appendChild(el('span', 'subc'));
+      var t = el('span', 'subt'); t.appendChild(el('span', null, x.t));
+      var lab = o ? outLabel(o) : x.done && x.by ? x.by + ' · ' + fmtTime(x.at, 1) : '';
+      if (lab) t.appendChild(el('span', 'subn' + (o ? (o.st === 'err' || o.st === 'no' ? ' bad' : '') : ' by'), lab));
+      r.appendChild(t);
+      if (x.who) r.appendChild(el('span', 'rw', x.who));
+      if (tick) r.addEventListener('click', function (e) { e.stopPropagation(); tickW(p, x); });
+      li.appendChild(r); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
+  function doneBtnW(p, wrap) {
+    var o = p.out, btn = function (cls, txt, fn) { var b = el('button', cls, txt); b.type = 'button'; b.addEventListener('click', function (e) { e.stopPropagation(); fn(); }); wrap.appendChild(b); };
+    if (o && o.st === 'no') {
+      wrap.appendChild(el('span', 'note', 'Отметка не записана: ' + (o.why || 'сервер её не принял') + '.'));
+      btn('btn ghost small', 'Понятно', function () { outDrop(o); });
+    } else if (o) {
+      wrap.appendChild(el('span', 'note', (o.on ? 'Отмечено готовым' : 'Отметка снимается') + ' · ' + (o.st === 'err' ? 'не отправлено' : outLabel(o)) + (o.on && o.st !== 'err' ? '. Шаг закроет Леон после проверки.' : '')));
+      if (o.st === 'err') btn('btn coral small', 'Повторить', function () { outRetry(o); });
+      else if (o.on) btn('btn ghost small', 'Отменить отметку', function () { outAdd(p, null, false); });
+    } else if (p.state === 'review') {
+      wrap.appendChild(el('span', 'note', (p.mark ? p.mark.by + ' · ' + fmtTime(p.mark.at, 1) + ' · ' : '') + 'Леон проверяет'));
+      if (p.mark && (V.owner || !!p.tick) && isLive(p)) btn('btn ghost small', 'Отменить отметку', function () { outAdd(p, null, false); });
+    } else if (canMark(p)) {
+      btn('btn coral', 'Готово — на проверку Леону', function () { outAdd(p, null, true); });
+    }
+    return wrap;
+  }
+
   // ---------- «Готово» от Руслана: отметка на устройстве + текст для Леона ----------
   function canMark(p) { return isLive(p) && isMe(p) && p.state !== 'done' && p.state !== 'review' && !blocked(p); }
   function doneBtn(p) {
     var wrap = el('div', 'markbox');
+    if (WR()) return doneBtnW(p, wrap);
     if (p.mine) {
       wrap.appendChild(el('span', 'note', 'Отмечено на этом устройстве. Звезда загорится, когда Леон подтвердит.'));
       var u = el('button', 'btn ghost small', 'Отменить отметку'); u.type = 'button';
@@ -1595,7 +1778,7 @@
   setInterval(poll, POLL_MS);
 
   // Новая версия кода: открытая вкладка узнаёт о ней сама. Вход запомнен — перезагружаемся молча, нет — просим обновить.
-  var VER = '1858f0eb7b', verTold = '';
+  var VER = 'deb83b03e6', verTold = '';
   function vcheck() {
     if (VER.charAt(0) === '_' || document.hidden) return;
     var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
