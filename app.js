@@ -1539,6 +1539,7 @@
   }
   function botTag(b) {
     if (b.group !== 'team' && botOn(b) && b.fail) return ['ошибка: ' + b.fail, 'now'];
+    if (b.group !== 'team' && botOn(b) && b.net) return ['не было интернета, повторит сам', 'net'];
     if (botOn(b)) return [b.group === 'team' ? 'в деле' : 'работает', 'on'];
     if (b.state === 'build') return ['собирается · ' + (b.progress || 0) + '%', 'done'];
     return ['впереди', ''];
@@ -1727,7 +1728,7 @@
     L.forEach(function (a) {
       var h = el('button', 'hero s-' + a.st); h.type = 'button'; h.setAttribute('aria-pressed', a.id === AU.sel ? 'true' : 'false');
       h.appendChild(artOf({ id: a.id, art: a.art, name: a.nm, state: a.st === 'off' ? 'off' : 'on', progress: 100 }));
-      h.appendChild(el('b', null, a.nm)); h.appendChild(el('span', 'ast', AST[a.st] || a.st));
+      h.appendChild(el('b', null, a.nm)); h.appendChild(el('span', 'ast', autoSt(a)));
       h.addEventListener('click', function () {
         AU.more = false; AU.run = false; AU.sel = a.id;
         if (window.matchMedia('(max-width:760px)').matches) { openSub({ bot: 'a:' + a.id }); return; }
@@ -1741,14 +1742,17 @@
     renderBots(b, L);
     requestAnimationFrame(function () { autoLink(crew); });
   }
+  // короткий обрыв сети — не ошибка и не «работает»: говорим как есть, спокойным цветом состояния
+  function autoSt(a) { return a.net && a.st !== 'bad' && a.st !== 'off' ? 'не было интернета' : AST[a.st] || a.st; }
   function autoPanel(p, a) {
     var redraw = function () { autoPanel(p, a); };
     p.textContent = ''; p.className = 'apanel s-' + a.st;
     var x = autoBtn(p, 'ax', '×', function () { back(1); }); x.setAttribute('aria-label', 'Закрыть');
-    p.appendChild(el('span', 'ast', AST[a.st] || a.st));
+    p.appendChild(el('span', 'ast', autoSt(a)));
     p.appendChild(el('h3', 'apn', a.nm));
     if (a.does) p.appendChild(el('p', 'adoes', a.does));
-    if (a.err) p.appendChild(el('p', 'aerr', a.err));
+    if (a.err) p.appendChild(el('p', 'aerr', a.err + (a.net ? ' Сбои идут с ' + fmtTime(a.net, true) + '.' : '')));
+    else if (a.net) p.appendChild(el('p', 'anet', 'Не было интернета с ' + fmtTime(a.net, true) + '. Это не поломка: повторит сам, когда сеть вернётся.'));
     var dl = el('dl', 'adl'), day = a.lastDay ? autoDay(a.lastDay) : a.lastAt ? fmtTime(a.lastAt) : '';
     autoRow(dl, 'Когда', a.every || a.when);
     if (day && a.st !== 'off') autoRow(dl, 'Последний раз', day + ' — ' + (a.lastTxt || 'нет данных'));
@@ -2112,7 +2116,7 @@
   setInterval(poll, POLL_MS);
 
   // Новая версия кода: открытая вкладка узнаёт о ней сама. Вход запомнен — перезагружаемся молча, нет — просим обновить.
-  var VER = '0d494880db', verTold = '';
+  var VER = '6d0a18521d', verTold = '';
   function vcheck() {
     if (VER.charAt(0) === '_' || document.hidden) return;
     var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
